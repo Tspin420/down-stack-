@@ -6,8 +6,10 @@ Friends do not need to register an Epic account. The host remains authoritative
 for the room and match; there is no host migration. Local play and direct LAN/IP
 connections continue to use their existing paths.
 
-This development branch does not publish a release or change the downloaded
-0.9.2 game. Complete the live and cross-network tests below before releasing.
+This development branch does not publish a release or change the existing
+0.9.2 download. Successful Windows checks provide a separate
+**Downstack-EOS-Windows-test** Actions artifact, retained for 14 days. Extract the
+artifact, then extract its game ZIP into a new folder for testing.
 
 ## Source checkout
 
@@ -79,14 +81,22 @@ EOS transport and menu checks. The dedicated **EOS development checks** workflow
 runs a Linux host and Windows client on separate GitHub-hosted runners. It
 stages each reviewed runtime, runs regressions, then uses the repository's
 `EOS_CLIENT_SECRET` for `tests/eos_live_test.gd` with forced relays. Both roles
-use a shared test room code derived from the workflow run ID and attempt. It
-deletes the generated configuration afterward and does not upload it, publish a
-release, or print its contents. A missing secret or failed live test fails the job.
+use a shared test room code derived from the workflow run ID and attempt. After
+successful Windows live checks, the workflow exports and smoke-tests the Windows
+game, then uploads only the packaged game ZIP and checksum. The player-client
+configuration is bundled inside the game pack, as required for guest login;
+the loose configuration file is deleted and never uploaded or printed. A missing
+secret or failed live test fails the job. This workflow does not publish a release.
 
-The relay smoke test exercises authentication, room membership and a small
-packet exchange; it does not prove a full match. Before shipping, test host/join,
-gameplay, disconnect, cancellation, and
-reconnect on two separate Windows computers/networks. Exercise relay fallback
-explicitly, including restrictive NAT, and verify that no router port forwarding
-or registered player accounts are requested. Networks that block required
-outbound traffic can still prevent EOS connectivity.
+The live relay checks passed on November 28, 2026 in
+[workflow run 46200870877](https://github.com/Tspin420/down-stack-/actions/runs/46200870877)
+at commit `c362a9c6`. Separate Linux-host and Windows-client runners authenticated
+as guests, joined the same room by code, and exchanged game RPCs, board state,
+and garbage through forced EOS relays.
+
+The remaining player-facing check is a graphical match on **two Windows PCs on
+different networks**: create/join by code, play a complete match, disconnect,
+cancel a pending connection, and reconnect. Confirm that players are not asked
+to register an account or forward a router port. Automated relay tests do not
+replace this full-match check. Networks that block required outbound traffic
+can still prevent EOS connectivity.

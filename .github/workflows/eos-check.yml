@@ -46,6 +46,14 @@ jobs:
       - name: Export and smoke-test the Windows game package
         if: matrix.platform == 'windows'
         run: python tools/build_release.py --output "${{ runner.temp }}/eos-package"
+      - name: Upload the Windows EOS test download
+        if: success() && matrix.platform == 'windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Downstack-EOS-Windows-test
+          path: ${{ runner.temp }}/eos-package/*
+          retention-days: 14
+          if-no-files-found: error
       - name: Remove local credential configuration
         if: always()
         run: python -c "from pathlib import Path; Path('eos_credentials.cfg').unlink(missing_ok=True)"

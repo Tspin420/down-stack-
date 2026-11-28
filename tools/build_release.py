@@ -90,7 +90,7 @@ def build(destination):
         build_shortcut(stage / "Create Desktop Shortcut.cmd")
         for name in ("README.md", "RELEASE_NOTES.md", "CHANGELOG.md", "VALIDATION.md",
                      "RULES_REFERENCE.md", "SOFT_DROP_REFERENCE.md", "INPUT_AUDIT.md",
-                     "BUFFER_NOTES.md", "BRANDING.md", "LICENSE.txt"):
+                     "BUFFER_NOTES.md", "BRANDING.md", "LICENSE.txt", "EOS_SETUP.md"):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copytree(ROOT / "licenses", stage / "licenses")
         if eos_enabled:
@@ -114,6 +114,23 @@ def build(destination):
                 log = smoke_log.read_text(encoding="utf-8", errors="replace")
                 if "Godot Engine" not in log or re.search(r"SCRIPT ERROR|ERROR:", log):
                     raise SystemExit(f"Exported-game startup failed: {log}")
+                if eos_enabled:
+                    # Check the exported pack's real readiness predicate. Keep
+                    # this temporary script outside the archive and never print
+                    # the credential configuration it checks.
+                    eos_check = Path(profile) / "eos_package_check.gd"
+                    eos_check.write_text(
+                        'extends SceneTree\n'
+                        'const Session = preload("res://scripts/session.gd")\n'
+                        'func _initialize():\n'
+                        ' if not Session.eos_available():\n'
+                        '  printerr("EOS PACKAGE FAIL: native bridge or bundled configuration unavailable")\n'
+                        '  quit(1)\n'
+                        '  return\n'
+                        ' print("EOS PACKAGE PASS: native bridge and bundled configuration available")\n'
+                        ' quit(0)\n', encoding="utf-8")
+                    command(smoke + ["--headless", "--script", str(eos_check)], cwd=stage,
+                            env={**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
         (stage / "BUILD_INFO.json").write_text(json.dumps({
             "version": version, "source_commit": source_commit,
             "source_dirty": source_dirty, "godot": engine_version,
@@ -122,6 +139,7 @@ def build(destination):
             "render_fps_cap": setting("run/max_fps"),
             "vsync_mode": setting("window/vsync/vsync_mode"), "network_protocol": protocol,
             "smoke_test": smoke_label, "eos_enabled": eos_enabled,
+            "eos_package_verified": eos_enabled and os.name == "nt",
         }, indent=2) + "\n", encoding="utf-8")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
             for path in sorted(stage.rglob("*")):

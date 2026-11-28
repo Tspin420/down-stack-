@@ -1,5 +1,19 @@
 # Downstack 0.9.2
 
+**EOS development build:** this branch adds online rooms with shareable codes.
+The published 0.9.2 download below remains the previous version; the EOS test
+download is an artifact of the **EOS development checks** workflow. This is a
+development build awaiting a full match test on two Windows computers.
+
+To try it, extract the entire test ZIP and keep its files together. Choose
+**Network play → Online → Create room**, then use **Copy code** in the lobby.
+Your friend chooses **Network play → Online**, pastes that code, and clicks
+**Join room**. Add players on each computer as usual, then the host starts the
+match. Guest sign-in is automatic: players do not create or sign into an Epic
+account. EOS can relay the connection when a direct path is unavailable, so
+normal online play does not need router port forwarding. The host must keep
+the room open. **LAN / direct IP** remains available separately.
+
 Downstack is a free, independently developed falling-block puzzle game, made as a hobby project with AI assistance. It features adjustable handling, delayed garbage, local multiplayer, player-hosted rooms, and a 40-line sprint.
 
 The project is intended to remain free to download and play. It is a personal hobby project made by a fan of falling-block puzzle games, not an official product of or endorsement by another game publisher.
@@ -85,7 +99,7 @@ Up to four active players may share one room, with any mix of local and remote p
 
 **LAN:** Open **Network play → Create lobby**. Other computers open **Network play**, enter the host's LAN address and matching UDP port, then select **Join lobby**. A pending connection can be canceled; failed connections keep the address for retry. Add players on each computer. The host starts the round.
 
-**Internet:** Direct connections use the host's reachable address. The host's network must route the selected UDP port (default 42970) to that computer. Firewall permission and router port forwarding may be needed. There is no automatic NAT traversal or relay; carrier-grade NAT may prevent direct hosting.
+**Internet using LAN / direct IP:** Direct connections use the host's reachable address. The host's network must route the selected UDP port (default 42970) to that computer. Firewall permission and router port forwarding may be needed for this mode. Use **Online** in an EOS-enabled build for automatic NAT traversal and relay fallback.
 
 **Host as viewer:** Leave your player slots empty. Remote players join and add themselves; you can start/end rounds and watch without playing. Remote spectators likewise join without adding a player. A **CURRENTLY SPECTATING** banner appears at the top whenever you have no player slot in an online room, including while watching a match. Adding a local player hides it; removing your last local player restores it. No extra spectator button is needed. The room accepts twelve remote computer connections plus the host, with four active players total.
 
