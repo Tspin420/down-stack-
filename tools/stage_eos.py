@@ -29,7 +29,9 @@ def source_hash():
     digest = hashlib.sha256()
     paths = [NATIVE / "SConstruct", NATIVE / "build_profile.json"]
     paths += sorted((NATIVE / "src").glob("*.h")) + sorted((NATIVE / "src").glob("*.cpp"))
-    for path in sorted(paths):
+    # WindowsPath ordering is case-insensitive; hash in the same explicit
+    # POSIX spelling order on every operating system.
+    for path in sorted(paths, key=lambda item: item.relative_to(NATIVE).as_posix()):
         digest.update(str(path.relative_to(NATIVE)).replace("\\", "/").encode())
         digest.update(b"\0")
         # Git checkouts can use CRLF; compile-equivalent line endings don't

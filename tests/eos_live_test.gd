@@ -19,6 +19,7 @@ var round_observed = false
 var garbage_observed = false
 var peer_left = false
 var published = false
+var remote_state_observed = false
 
 func _initialize():
  for arg in OS.get_cmdline_user_args():
@@ -108,7 +109,11 @@ func _process(delta):
   fail("Timed out waiting for the second runner and relay exchange.")
   return false
  if retry_at >= 0 and elapsed >= retry_at: _attempt()
- if room != null and room.online and round_observed and garbage_observed and published:
+ if room != null and room.online and round_observed:
+  for player in room.roster:
+   if player.owner != room.local_id() and room.states.get(player.id,{}).has("grid"):
+    remote_state_observed = true
+ if room != null and room.online and round_observed and garbage_observed and published and remote_state_observed:
   if role == "client" and complete_at >= 0 and elapsed >= complete_at:
    succeed()
   elif role == "host" and room.ready_peers.is_empty():
