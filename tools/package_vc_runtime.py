@@ -67,7 +67,7 @@ $ErrorActionPreference = 'Stop'
 $rows = @(Get-ChildItem -LiteralPath $env:DOWNSTACK_VC_CRT_DIR -Filter '*.dll' -File | ForEach-Object {
     $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
-        throw ('CRT file is not signed by Microsoft with a valid signature: ' + $_.Name)
+        throw ('CRT signature rejected: ' + $_.Name + '; status=' + $signature.Status + '; signer=' + $signature.SignerCertificate.Subject + '; detail=' + $signature.StatusMessage)
     }
     [PSCustomObject]@{name=$_.Name; version=$_.VersionInfo.FileVersion; signer=$signature.SignerCertificate.Subject}
 })
@@ -75,7 +75,9 @@ ConvertTo-Json -InputObject $rows -Compress
 '''
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
                             env={**os.environ, "DOWNSTACK_VC_CRT_DIR": str(source)},
-                            check=True, capture_output=True, text=True, encoding="utf-8", timeout=60)
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    if result.returncode:
+        raise SystemExit("Microsoft CRT verifier failed: " + result.stderr.strip())
     verified = json.loads(result.stdout)
     if not REQUIRED.issubset({entry["name"].lower() for entry in verified}):
         raise SystemExit("Microsoft CRT verification did not include every EOS dependency.")
