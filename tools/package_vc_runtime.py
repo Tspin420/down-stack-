@@ -64,6 +64,9 @@ def package(stage):
     source = find_crt()
     script = r'''
 $ErrorActionPreference = 'Stop'
+# A PowerShell 7 job can pass its module search path to Windows PowerShell 5.
+# Load the verifier from the running shell's own version instead.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 $rows = @(Get-ChildItem -LiteralPath $env:DOWNSTACK_VC_CRT_DIR -Filter '*.dll' -File | ForEach-Object {
     $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
@@ -73,7 +76,10 @@ $rows = @(Get-ChildItem -LiteralPath $env:DOWNSTACK_VC_CRT_DIR -Filter '*.dll' -
 })
 ConvertTo-Json -InputObject $rows -Compress
 '''
-    result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+    shell = shutil.which("pwsh") or shutil.which("powershell.exe")
+    if not shell:
+        raise SystemExit("PowerShell is required to verify the Microsoft runtime files.")
+    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script],
                             env={**os.environ, "DOWNSTACK_VC_CRT_DIR": str(source)},
                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if result.returncode:
