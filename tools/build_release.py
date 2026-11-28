@@ -18,6 +18,7 @@ import zipfile
 
 from make_shortcut_helper import build as build_shortcut
 from check_branding import main as check_branding
+from package_vc_runtime import package as package_vc_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = os.environ.get("GODOT_BIN", "godot")
@@ -93,6 +94,7 @@ def build(destination):
                      "BUFFER_NOTES.md", "BRANDING.md", "LICENSE.txt", "EOS_SETUP.md"):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copytree(ROOT / "licenses", stage / "licenses")
+        vc_runtime = package_vc_runtime(stage) if eos_enabled else None
         if eos_enabled:
             for filename in ("downstack_eos.windows.dll", "EOSSDK-Win64-Shipping.dll"):
                 if not list(stage.rglob(filename)):
@@ -134,6 +136,7 @@ def build(destination):
             "vsync_mode": setting("window/vsync/vsync_mode"), "network_protocol": protocol,
             "smoke_test": smoke_label, "eos_enabled": eos_enabled,
             "eos_package_verified": eos_enabled and os.name == "nt",
+            "microsoft_vc_runtime": vc_runtime,
         }, indent=2) + "\n", encoding="utf-8")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
             for path in sorted(stage.rglob("*")):

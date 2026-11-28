@@ -1,5 +1,23 @@
 # Verification for Downstack 0.9.2
 
+## EOS development branch — 28 November 2026
+
+[Verified development run](https://github.com/Tspin420/down-stack-/actions/runs/46201583586)
+passed on separate Linux-host and Windows-client runners. It exercised real EOS
+Device ID guest authentication, code-based room join, forced relay transport,
+Godot RPC, board-state replication, attack exchange and disconnect. Windows export,
+executable startup, and the exported game's native-library/configuration readiness
+check also passed. This is a development build, not a published game release.
+
+The existing gameplay and five-process LAN suites passed on both runners. Added
+coverage includes 23 online-menu checks, 28 transport/RPC checks, 14 native lifecycle
+assertions and six configuration/build tests. Each subsequent test artifact records
+its exact source commit and packaging verification in BUILD_INFO.json.
+
+A full graphical match on two Windows PCs, real controller input, home-network
+conditions and long-session behavior still need playtesting. The historical release
+notes below describe their own versions and do not replace these EOS results.
+
 This release targets Godot 4.7.2 stable. The Windows release workflow must pass
 all twelve existing regression suites and the five-process loopback multiplayer
 test before exporting and publishing. Packaging checks the exported runtime's

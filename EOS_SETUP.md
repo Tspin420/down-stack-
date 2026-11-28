@@ -70,6 +70,17 @@ The initial Windows bridge uses LLVM-MinGW **20261117**, Clang **23.1.6**, offic
 Compiler/runtime notices ship in `licenses`; the EOS notices are supplied with
 the SDK and the godot-cpp MIT notice is copied from its pinned checkout.
 
+Windows packaging also copies the official x64 Visual C++ CRT redistributable
+DLLs beside `Downstack.exe`, because the EOS runtime imports `msvcp140.dll`,
+`vcruntime140.dll`, and `vcruntime140_1.dll`. The source is the registered Visual
+Studio `VC/Redist/MSVC/<version>/x64/Microsoft.VC*.CRT` directory, optionally
+selected with `DOWNSTACK_VC_CRT_DIR`; system folders are never used. Each DLL
+must have a valid Microsoft Authenticode signature and x64 PE architecture.
+Versions, source directory and hashes are included in `BUILD_INFO.json` and
+`licenses/microsoft-vc-runtime/PROVENANCE.json`. Microsoft redistribution terms
+are linked in its notice. These application-local files are updated with future
+game packages and require no separate prerequisite installer.
+
 The SDK is intentionally not fetched from a public mirror or committed. CI uses
 the checked-in, hash-verified game runtimes. Future source rebuild CI needs an
 authorized private SDK source; repository access alone does not supply one.
