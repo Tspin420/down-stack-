@@ -54,6 +54,15 @@ var roster_note: Label
 var devices: OptionButton
 var name_field: LineEdit
 var address_field: LineEdit
+var room_code_field: LineEdit
+var network_transport: OptionButton
+var network_port_row: HBoxContainer
+var network_join_help: Label
+var network_hint: Label
+var eos_supported = false
+var room_code_row: HBoxContainer
+var room_code_display: LineEdit
+var copy_code_button: Button
 var port_field: SpinBox
 var das_field: HSlider
 var arr_field: HSlider
@@ -112,6 +121,9 @@ func _ready():
  room.round_finished.connect(_round_finished)
  room.garbage_arrived.connect(_garbage)
  room.closed.connect(_closed)
+ room.connection_status.connect(_connection_status)
+ room.room_created.connect(_room_created)
+ eos_supported = Session.eos_available()
  Input.use_accumulated_input = false
  Input.joy_connection_changed.connect(_controller_connection_changed)
  get_window().focus_exited.connect(func(): _window_focus_changed(false))
@@ -366,7 +378,14 @@ func _build_ui():
  _label("NETWORK PLAY",network_page,13,"ff4fbd")
  _label("Play together",network_page,42,"f6edff")
  _label("Choose who hosts the room. Add your players after connecting.",network_page,18,"b2a6c6")
- _space(network_page,12)
+ network_transport = OptionButton.new()
+ network_transport.add_item("Online",0)
+ network_transport.add_item("LAN / direct IP",1)
+ network_transport.select(0 if eos_supported else 1)
+ network_transport.custom_minimum_size = Vector2(230,44)
+ network_transport.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+ network_transport.item_selected.connect(_select_network_transport)
+ network_page.add_child(network_transport)
  var connections = HBoxContainer.new()
  connections.add_theme_constant_override("separation",24)
  network_page.add_child(connections)
@@ -378,7 +397,14 @@ func _build_ui():
  _primary(host_button)
  var join = _panel(connections)
  _label("Join a room",join,28,"f6edff")
- _label("Enter the address shared by your host.",join,16,"b2a6c6")
+ network_join_help = _label("",join,16,"b2a6c6")
+ network_join_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ room_code_field = LineEdit.new()
+ room_code_field.placeholder_text = "Room code"
+ room_code_field.custom_minimum_size = Vector2(320,44)
+ room_code_field.max_length = 32
+ room_code_field.text_submitted.connect(func(_value): _join())
+ join.add_child(room_code_field)
  address_field = LineEdit.new()
  address_field.placeholder_text = "Host address"
  address_field.custom_minimum_size = Vector2(320,44)
@@ -387,19 +413,19 @@ func _build_ui():
  join_button = _button("Join lobby",join,_join)
  cancel_connect_button = _button("Cancel connection",join,_cancel_connection)
  cancel_connect_button.hide()
- var advanced = HBoxContainer.new()
- advanced.add_theme_constant_override("separation",14)
- network_page.add_child(advanced)
- _label("Port",advanced,14,"9ab0c4").vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ network_port_row = HBoxContainer.new()
+ network_port_row.add_theme_constant_override("separation",14)
+ network_page.add_child(network_port_row)
+ _label("Port",network_port_row,14,"9ab0c4").vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  port_field = SpinBox.new()
  port_field.min_value = 1024
  port_field.max_value = 65535
  port_field.value = 42970
  port_field.custom_minimum_size.x = 150
- advanced.add_child(port_field)
- var port_hint = _label("Use the same port as the host.",advanced,14,"718ba4")
+ network_port_row.add_child(port_field)
+ var port_hint = _label("Use the same port as the host.",network_port_row,14,"718ba4")
  port_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- var network_hint = _label("For internet play, the host may need to forward this port on their router.",network_page,14,"9e90b2")
+ network_hint = _label("",network_page,14,"9e90b2")
  network_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
  lobby = HBoxContainer.new()
@@ -412,6 +438,17 @@ func _build_ui():
  left.add_theme_constant_override("separation",14)
  lobby.add_child(left)
  lobby_title = _label("LOCAL LOBBY",left,34,"f6edff")
+ room_code_row = HBoxContainer.new()
+ room_code_row.add_theme_constant_override("separation",10)
+ left.add_child(room_code_row)
+ _label("ROOM CODE",room_code_row,12,NEON_GREEN).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ room_code_display = LineEdit.new()
+ room_code_display.editable = false
+ room_code_display.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ room_code_display.custom_minimum_size.y = 40
+ room_code_row.add_child(room_code_display)
+ copy_code_button = _button("Copy code",room_code_row,_copy_room_code)
+ room_code_row.hide()
  roster_note = _label("",left,15,"b49ec7")
  roster_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  player_list = GridContainer.new()
@@ -582,11 +619,25 @@ func _menu_state():
  # A hard-drop key must never activate a header button during a round.
  fullscreen_button.focus_mode = Control.FOCUS_NONE if mode == "game" else Control.FOCUS_ALL
  sound_button.focus_mode = Control.FOCUS_NONE if mode == "game" else Control.FOCUS_ALL
- host_button.disabled = mode == "connecting"
- join_button.disabled = mode == "connecting"
+ var use_online = _uses_online()
+ var unavailable = use_online and not eos_supported
+ host_button.disabled = mode == "connecting" or unavailable
+ join_button.disabled = mode == "connecting" or unavailable
+ host_button.text = "Create room" if use_online else "Create lobby"
+ join_button.text = "Join room" if use_online else "Join lobby"
+ network_transport.disabled = mode == "connecting"
+ room_code_field.visible = use_online
+ room_code_field.editable = mode != "connecting"
+ address_field.visible = not use_online
  address_field.editable = mode != "connecting"
+ network_port_row.visible = not use_online
  port_field.editable = mode != "connecting"
+ network_join_help.text = "Enter the room code shared by your host." if use_online else "Enter the address shared by your host."
+ network_hint.text = "No account signup or router setup. Share the room code with your friends." if use_online else "LAN / direct IP uses the host’s address. Internet hosting may require router port forwarding."
+ if unavailable: network_hint.text = "Online play is not included in this development build. LAN / direct IP is available."
  cancel_connect_button.visible = mode == "connecting"
+ room_code_row.visible = room.transport_kind == "eos" and not room.room_code.is_empty() and mode == "lobby"
+ room_code_display.text = room.room_code
  var best = float(config.get_value("sprint","best_ms",0.0))
  menu_best.text = Handling.time_text(best) if best > 0 else "Set your first time"
  menu_footer.text = "Arrow keys / D-pad to move · Enter / A to select · Esc / B to go back · F11 fullscreen"
@@ -603,7 +654,9 @@ func _focus_menu():
  if not is_inside_tree(): return
  match mode:
   "home": menu_local.grab_focus()
-  "network": host_button.grab_focus()
+  "network":
+   if host_button.disabled: network_transport.grab_focus()
+   else: host_button.grab_focus()
   "connecting": cancel_connect_button.grab_focus()
   "lobby":
    if room.hosting and not room.roster.is_empty(): start_button.grab_focus()
@@ -615,6 +668,29 @@ func _network():
  status.text = ""
  _menu_state()
  _focus_menu.call_deferred()
+
+func _uses_online() -> bool:
+ return network_transport.selected == 0
+
+func _select_network_transport(_index: int):
+ if mode == "connecting": return
+ status.text = ""
+ _menu_state()
+
+func _connection_status(message: String):
+ if mode == "connecting": status.text = message
+
+func _room_created(code: String):
+ room_code_display.text = code
+ copy_code_button.text = "Copy code"
+ if mode == "lobby":
+  status.text = "Room ready · Share the code with your friends."
+  _menu_state()
+
+func _copy_room_code():
+ if room.transport_kind != "eos" or room.room_code.is_empty(): return
+ DisplayServer.clipboard_set(room.room_code)
+ copy_code_button.text = "Copied"
 
 func _cancel_connection():
  if mode != "connecting": return
@@ -765,6 +841,12 @@ func _host():
  session_kind = "versus"
  room.rules.mode = "versus"
  room.rules.entry_ms = 100.0
+ if _uses_online():
+  if not eos_supported:
+   status.text = "Online play is not included in this development build."
+   return
+  _start_online_connection(true)
+  return
  port = int(port_field.value)
  var err = room.host(port)
  if err != OK:
@@ -781,6 +863,15 @@ func _host():
 func _join():
  if mode == "connecting": return
  session_kind = "versus"
+ if _uses_online():
+  if not eos_supported:
+   status.text = "Online play is not included in this development build."
+   return
+  if room_code_field.text.strip_edges().is_empty():
+   status.text = "Enter the room code first."
+   return
+  _start_online_connection(false)
+  return
  if address_field.text.strip_edges().is_empty():
   status.text = "Enter the host’s address first."
   return
@@ -791,6 +882,18 @@ func _join():
   status.text = "Connecting to host…"
   _menu_state()
   _focus_menu.call_deferred()
+
+func _start_online_connection(create: bool):
+ # Set the pending state before calling the session: validation may fail
+ # synchronously, while the normal guest login/connection finishes later.
+ mode = "connecting"
+ status.text = "Creating room…" if create else "Joining room…"
+ copy_code_button.text = "Copy code"
+ _menu_state()
+ _focus_menu.call_deferred()
+ var err = room.host_eos() if create else room.join_eos(room_code_field.text.strip_edges().to_upper())
+ if err != OK and mode == "connecting":
+  room.close_session("Could not start online play: "+error_string(err))
 
 func _apply_rules():
  if not room.hosting or mode != "lobby" or session_kind == "sprint": return
@@ -828,6 +931,11 @@ func _refresh_lobby():
  var mine = room.roster.filter(func(p): return p.owner == room.local_id()).size()
  var sprint = session_kind == "sprint"
  lobby_title.text = "40-line sprint" if sprint else ("Network lobby" if room.online else "Local lobby")
+ if room.transport_kind == "eos":
+  lobby_title.text = "Online room"
+  if room.hosting and entering:
+   status.text = "Room ready · Share the code with your friends."
+   _apply_rules()
  player_help.text = "Choose your input, then use this player." if sprint else "Each input owns one board. Handling is saved separately for every player."
  roster_note.text = "%d / 4 players · %d connected screen%s"%[room.roster.size(),room.screens,"s" if room.screens != 1 else ""] if room.online else "%d / 4 players · All on this computer"%room.roster.size()
  if sprint:

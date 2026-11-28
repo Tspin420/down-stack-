@@ -1,0 +1,3 @@
+{
+  "enabled_classes": ["RefCounted", "Time", "OS", "FileAccess", "DirAccess"]
+}

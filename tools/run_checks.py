@@ -8,7 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = os.environ.get("GODOT_BIN", "godot")
 SUITES = ("core", "gravity", "garbage", "update", "input", "settings",
-          "controller_drop", "input_audit", "buffer", "desktop", "visual", "menu")
+          "controller_drop", "input_audit", "buffer", "desktop", "visual", "menu", "eos_menu", "eos_transport", "eos_native")
 
 
 def run(command, env=None):
@@ -28,4 +28,5 @@ if __name__ == "__main__":
                  f"tests/{suite}_test.gd"],
                 {**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
     import sys
+    run([sys.executable, "tests/eos_build_test.py"])
     run([sys.executable, "tests/run_network_tests.py"])

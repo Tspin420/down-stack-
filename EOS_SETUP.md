@@ -1,0 +1,92 @@
+# EOS development setup
+
+Downstack's optional EOS transport uses Connect Device ID guest login, EOS lobbies
+with shareable room codes, and EOS P2P with direct connections and relay fallback.
+Friends do not need to register an Epic account. The host remains authoritative
+for the room and match; there is no host migration. Local play and direct LAN/IP
+connections continue to use their existing paths.
+
+This development branch does not publish a release or change the downloaded
+0.9.2 game. Complete the live and cross-network tests below before releasing.
+
+## Source checkout
+
+The ordinary source checkout works without EOS credentials or native libraries.
+The online room option becomes available after the reviewed bridge is staged and
+a local client configuration is present:
+
+```sh
+python tools/stage_eos.py
+python tools/configure_eos.py
+```
+
+The second command reads `EOS_CLIENT_SECRET` from the environment. The default
+public Product, Sandbox, Deployment, and Client IDs identify Downstack. They can
+be overridden using `EOS_PRODUCT_ID`, `EOS_SANDBOX_ID`, `EOS_DEPLOYMENT_ID`, and
+`EOS_CLIENT_ID`. It writes `eos_credentials.cfg`, ignored by Git and explicitly
+included in Godot exports. Never paste a secret into a tracked file or pass it as
+a command-line argument. It is deliberately not printed in build logs.
+
+The bundled client credential belongs to the **Peer2Peer player-client policy**.
+It is extractable from a distributed game and must not grant trusted-server or
+administrative privileges. GitHub Actions storage keeps it out of public source
+and logs; it cannot turn a client credential into a server secret.
+
+## Native bridge provenance and rebuilding
+
+`native/eos/prebuilt/<platform>.zip` contains only Downstack's compiled bridge and the
+redistributable EOS runtime library. It does not contain the EOS development
+headers, import libraries, tools, samples, or complete SDK archive. Each adjacent JSON manifest
+records the compiled native source hash, dependency versions, compiler label,
+and SHA-256 hashes. `stage_eos.py` rejects stale source or altered binaries.
+`native/.gdignore` and the export filters exclude this build-input directory from
+the Godot resource pack. Only staged addon libraries are exported.
+
+To rebuild, obtain EOS C SDK **1.20.0.3** from the Epic developer portal and place
+its `Include`, `Bin`, and `Lib` directories under `native/eos/sdk`, or pass `--sdk`.
+Keep the accompanying `ThirdPartySoftwareNotice.txt` under `licenses/eos`.
+Install Python 3.11+, Git, a C++17 compiler, and SCons **4.9.1**:
+
+```sh
+python -m pip install scons==4.9.1
+python tools/build_eos.py --record-prebuilt --compiler-label "your exact compiler version"
+```
+
+The script fetches and verifies godot-cpp commit
+`714c9e2c165db2dcb7e6ea57e62a04204d3cfbfa` (Godot 4.4 stable bindings), a compatible
+baseline for the game's Godot 4.7.2 engine. A trimmed class profile reduces the
+build. Windows native builds use MSVC; Linux native builds use GCC. A Linux host
+can cross-compile Windows with an installed LLVM-MinGW toolchain:
+
+```sh
+python tools/build_eos.py --platform windows --mingw-prefix /path/to/llvm-mingw --record-prebuilt --compiler-label "LLVM-MinGW release and Clang version"
+```
+
+The initial Windows bridge uses LLVM-MinGW **20261117**, Clang **23.1.6**, official
+`llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz`, SHA-256
+`e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701`.
+Compiler/runtime notices ship in `licenses`; the EOS notices are supplied with
+the SDK and the godot-cpp MIT notice is copied from its pinned checkout.
+
+The SDK is intentionally not fetched from a public mirror or committed. CI uses
+the checked-in, hash-verified game runtimes. Future source rebuild CI needs an
+authorized private SDK source; repository access alone does not supply one.
+
+## Validation
+
+`python tools/run_checks.py` includes existing gameplay/LAN checks plus offline
+EOS transport and menu checks. The dedicated **EOS development checks** workflow
+runs a Linux host and Windows client on separate GitHub-hosted runners. It
+stages each reviewed runtime, runs regressions, then uses the repository's
+`EOS_CLIENT_SECRET` for `tests/eos_live_test.gd` with forced relays. Both roles
+use a shared test room code derived from the workflow run ID and attempt. It
+deletes the generated configuration afterward and does not upload it, publish a
+release, or print its contents. A missing secret or failed live test fails the job.
+
+The relay smoke test exercises authentication, room membership and a small
+packet exchange; it does not prove a full match. Before shipping, test host/join,
+gameplay, disconnect, cancellation, and
+reconnect on two separate Windows computers/networks. Exercise relay fallback
+explicitly, including restrictive NAT, and verify that no router port forwarding
+or registered player accounts are requested. Networks that block required
+outbound traffic can still prevent EOS connectivity.

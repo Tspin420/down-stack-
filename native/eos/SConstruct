@@ -1,0 +1,23 @@
+"""Build the small EOS bridge against a pinned, external godot-cpp checkout."""
+import os
+from pathlib import Path
+
+cpp = os.environ.get("DOWNSTACK_GODOT_CPP", "deps/godot-cpp")
+sdk = Path(os.environ.get("EOS_SDK_PATH", "sdk")).resolve()
+env = SConscript(str(Path(cpp) / "SConstruct"))
+env.Append(CPPPATH=["src", str(sdk / "Include")])
+if env["arch"] != "x86_64" or env["platform"] not in ("linux", "windows"):
+    Exit("Downstack's EOS bridge currently supports Windows and Linux x86_64.")
+if env["platform"] == "windows":
+    env["SHLIBPREFIX"] = ""
+    env.Append(LIBPATH=[str(sdk / "Lib")], LIBS=["EOSSDK-Win64-Shipping"])
+    destination = "bin/downstack_eos.windows.dll"
+else:
+    env.Append(LIBPATH=[str(sdk / "Bin")], LIBS=["EOSSDK-Linux-Shipping"])
+    # Both the source-tree staging directory and exported package keep EOS beside
+    # the bridge. Do not bake a developer-machine SDK location into the binary.
+    env.Append(LINKFLAGS=["-Wl,-rpath,'$$ORIGIN'"])
+    destination = "bin/libdownstack_eos.linux.so"
+library = env.SharedLibrary(destination, source=Glob("src/*.cpp"))
+env.NoCache(library)
+Default(library)

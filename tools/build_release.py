@@ -52,6 +52,14 @@ def build(destination):
             raise SystemExit("Windows version metadata differs from project.godot")
     source_commit = command(["git", "rev-parse", "HEAD"], cwd=ROOT)
     source_dirty = bool(command(["git", "status", "--porcelain"], cwd=ROOT))
+    eos_enabled = (ROOT / "eos_credentials.cfg").is_file()
+    if eos_enabled:
+        required = ("addons/downstack_eos/downstack_eos.gdextension",
+                    "addons/downstack_eos/bin/downstack_eos.windows.dll",
+                    "addons/downstack_eos/bin/EOSSDK-Win64-Shipping.dll",
+                    "licenses/eos/ThirdPartySoftwareNotice.txt", "licenses/godot-cpp.txt")
+        if any(not (ROOT / name).is_file() for name in required):
+            raise SystemExit("EOS configuration exists but the Windows bridge/runtime/notices are incomplete. Run tools/stage_eos.py --platform windows.")
     destination.mkdir(parents=True, exist_ok=True)
     archive = destination / f"Downstack_Windows_{version}.zip"
     if archive.exists():
@@ -85,15 +93,27 @@ def build(destination):
                      "BUFFER_NOTES.md", "BRANDING.md", "LICENSE.txt"):
             shutil.copy2(ROOT / name, stage / name)
         shutil.copytree(ROOT / "licenses", stage / "licenses")
-        # Test the release binary on Windows; on other hosts load its actual PCK.
-        with tempfile.TemporaryDirectory(prefix="downstack-smoke-") as profile:
-            smoke = [str(exe)] if os.name == "nt" else [ENGINE, "--main-pack", str(pack)]
-            smoke_log = Path(profile) / "smoke.log"
-            command(smoke + ["--headless", "--quit-after", "120", "--log-file", str(smoke_log)], cwd=stage,
-                    env={**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
-            log = smoke_log.read_text(encoding="utf-8", errors="replace")
-            if "Godot Engine" not in log or re.search(r"SCRIPT ERROR|ERROR:", log):
-                raise SystemExit(f"Exported-game startup failed: {log}")
+        if eos_enabled:
+            for filename in ("downstack_eos.windows.dll", "EOSSDK-Win64-Shipping.dll"):
+                if not list(stage.rglob(filename)):
+                    raise SystemExit("Export omitted the required EOS runtime library: " + filename)
+            if list(stage.rglob("eos_credentials.cfg")):
+                raise SystemExit("EOS configuration should be inside the game pack, not a loose file.")
+        # A Windows PCK with native EOS libraries cannot be smoke-tested using a
+        # Linux engine. CI runs the actual exported Windows executable instead.
+        smoke_label = "Windows release executable" if os.name == "nt" else "PCK in Linux Godot"
+        if eos_enabled and os.name != "nt":
+            smoke_label = "Not run: Windows native EOS runtime requires Windows host"
+            print(smoke_label)
+        else:
+            with tempfile.TemporaryDirectory(prefix="downstack-smoke-") as profile:
+                smoke = [str(exe)] if os.name == "nt" else [ENGINE, "--main-pack", str(pack)]
+                smoke_log = Path(profile) / "smoke.log"
+                command(smoke + ["--headless", "--quit-after", "120", "--log-file", str(smoke_log)], cwd=stage,
+                        env={**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
+                log = smoke_log.read_text(encoding="utf-8", errors="replace")
+                if "Godot Engine" not in log or re.search(r"SCRIPT ERROR|ERROR:", log):
+                    raise SystemExit(f"Exported-game startup failed: {log}")
         (stage / "BUILD_INFO.json").write_text(json.dumps({
             "version": version, "source_commit": source_commit,
             "source_dirty": source_dirty, "godot": engine_version,
@@ -101,7 +121,7 @@ def build(destination):
             "platform": "Windows x86_64", "physics_hz": setting("common/physics_ticks_per_second"),
             "render_fps_cap": setting("run/max_fps"),
             "vsync_mode": setting("window/vsync/vsync_mode"), "network_protocol": protocol,
-            "smoke_test": "Windows release executable" if os.name == "nt" else "PCK in Linux Godot",
+            "smoke_test": smoke_label, "eos_enabled": eos_enabled,
         }, indent=2) + "\n", encoding="utf-8")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
             for path in sorted(stage.rglob("*")):

@@ -1,4 +1,4 @@
-"""Install the pinned official Godot editor and Windows templates for release CI."""
+"""Install the pinned official Godot editor; Windows builds also get export templates."""
 import hashlib
 import os
 from pathlib import Path
@@ -15,13 +15,17 @@ ASSETS = {
 
 
 if __name__ == "__main__":
-    if os.name != "nt":
-        raise SystemExit("This installer is for the Windows GitHub Actions runner.")
     work = Path(os.environ["RUNNER_TEMP"]) / "downstack-godot"
     work.mkdir(parents=True, exist_ok=True)
-    template_dir = Path(os.environ["APPDATA"]) / "Godot/export_templates" / f"{VERSION}.stable"
-    template_dir.mkdir(parents=True, exist_ok=True)
-    for name, expected in ASSETS.items():
+    windows = os.name == "nt"
+    template_dir = (Path(os.environ["APPDATA"]) / "Godot/export_templates" / f"{VERSION}.stable"
+                    if windows else work / "unused-templates")
+    if windows:
+        template_dir.mkdir(parents=True, exist_ok=True)
+    assets = ASSETS if windows else {
+        f"Godot_v{VERSION}-stable_linux.x86_64.zip": "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
+    }
+    for name, expected in assets.items():
         archive = work / name
         with urllib.request.urlopen(BASE + name, timeout=180) as source, archive.open("wb") as target:
             shutil.copyfileobj(source, target)
@@ -36,10 +40,12 @@ if __name__ == "__main__":
                 if name.endswith(".tpz"):
                     if filename == "version.txt" or filename.startswith("windows_") and "x86_64" in filename:
                         (template_dir / filename).write_bytes(zipped.read(member))
-                elif filename.endswith(".exe"):
+                elif filename.endswith(".exe") or filename == f"Godot_v{VERSION}-stable_linux.x86_64":
                     (work / filename).write_bytes(zipped.read(member))
         archive.unlink()
-    engine = work / f"Godot_v{VERSION}-stable_win64_console.exe"
+    engine = work / (f"Godot_v{VERSION}-stable_win64_console.exe" if windows else f"Godot_v{VERSION}-stable_linux.x86_64")
+    if not windows and engine.exists():
+        engine.chmod(0o755)
     if not engine.is_file():
         raise SystemExit("Console editor executable is missing")
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
