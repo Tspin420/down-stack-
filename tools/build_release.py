@@ -115,22 +115,16 @@ def build(destination):
                 if "Godot Engine" not in log or re.search(r"SCRIPT ERROR|ERROR:", log):
                     raise SystemExit(f"Exported-game startup failed: {log}")
                 if eos_enabled:
-                    # Check the exported pack's real readiness predicate. Keep
-                    # this temporary script outside the archive and never print
-                    # the credential configuration it checks.
-                    eos_check = Path(profile) / "eos_package_check.gd"
-                    eos_check.write_text(
-                        'extends SceneTree\n'
-                        'const Session = preload("res://scripts/session.gd")\n'
-                        'func _initialize():\n'
-                        ' if not Session.eos_available():\n'
-                        '  printerr("EOS PACKAGE FAIL: native bridge or bundled configuration unavailable")\n'
-                        '  quit(1)\n'
-                        '  return\n'
-                        ' print("EOS PACKAGE PASS: native bridge and bundled configuration available")\n'
-                        ' quit(0)\n', encoding="utf-8")
-                    command(smoke + ["--headless", "--script", str(eos_check)], cwd=stage,
-                            env={**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
+                    # Standard release templates disable --script overrides.
+                    # Exercise the exported game's own readiness check instead.
+                    # The frame limit bounds a missing/ignored flag; requiring
+                    # its marker prevents that fallback from reporting success.
+                    proof = command(smoke + ["--headless", "--quit-after", "120",
+                                             "--", "--eos-package-check"], cwd=stage,
+                                    env={**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
+                    marker = "EOS PACKAGE PASS: native bridge and bundled configuration available"
+                    if marker not in proof.splitlines():
+                        raise SystemExit("Exported game did not confirm native EOS and bundled configuration readiness.")
         (stage / "BUILD_INFO.json").write_text(json.dumps({
             "version": version, "source_commit": source_commit,
             "source_dirty": source_dirty, "godot": engine_version,

@@ -141,6 +141,15 @@ func _ready():
  _focus_menu.call_deferred()
  # Screenshot-only scene demonstration, never used during normal play.
  if "--showcase" in OS.get_cmdline_user_args(): _showcase()
+ # Release templates disable external --script overrides. The packaging check
+ # must run inside the real game and use its actual bundled configuration.
+ if "--eos-package-check" in OS.get_cmdline_user_args():
+  if eos_supported:
+   print("EOS PACKAGE PASS: native bridge and bundled configuration available")
+   get_tree().quit(0)
+  else:
+   printerr("EOS PACKAGE FAIL: native bridge or bundled configuration unavailable")
+   get_tree().quit(1)
 
 func _menu_inputs():
  # Godot's built-in D-pad navigation has no A/B defaults. These UI actions
