@@ -51,6 +51,9 @@ func run():
  await settle()
  check(app.mode == "network" and app.network_page.visible and not app.home.visible,"controller accept opens Network page")
  check(root.gui_get_focus_owner() == app.host_button,"Network page receives focus")
+ # These checks exercise direct networking regardless of installed online support.
+ app.network_transport.select(1)
+ app._select_network_transport(1)
  app.address_field.text = "127.0.0.1"
  app._open_settings()
  check(not app.network_page.visible and app.settings_page.visible,"Settings replaces the Network page")

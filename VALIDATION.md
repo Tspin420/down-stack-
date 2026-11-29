@@ -1,4 +1,45 @@
+# Verification for Downstack 0.9.2.1
+
+The hosting fix at commit `9e362c2e38a712dcf369ff98c28b6d034fdd564c`
+passed [EOS checks on four separate runners](https://github.com/Tspin420/down-stack-/actions/runs/46214515200):
+Linux host with Windows guest, and Windows host with Windows guest. These checks
+covered real guest authentication, room membership, forced relay communication,
+game RPC, board snapshots, attacks, and disconnect. Windows export, executable
+startup, bundled online configuration, runtime verification, and packaging passed.
+
+Version 0.9.2.1 adds release-version coverage for three/four-part versions,
+Windows metadata mismatch, invalid versions, and Windows component limits.
+The release workflow reruns all gameplay, LAN, simulated online, and live relay
+checks against the exact release commit before publishing. Its Windows artifact
+must pass the exported game's online-readiness check; publication also checks the
+ZIP checksum, clean-source status, version, and source commit in BUILD_INFO.json.
+
+[Windows release runs](https://github.com/Tspin420/down-stack-/actions/workflows/release.yml)
+record the final release result. Earlier runs below describe their own commits.
+They are not a substitute for the final 0.9.2.1 release run.
+
+A full graphical match on the players' two Windows PCs, home-network conditions,
+physical controllers, frame pacing, and long sessions remain playtest items.
+
 # Verification for Downstack 0.9.2
+
+## EOS development branch — 28 November 2026
+
+[Verified development run](https://github.com/Tspin420/down-stack-/actions/runs/46201583586)
+passed on separate Linux-host and Windows-client runners. It exercised real EOS
+Device ID guest authentication, code-based room join, forced relay transport,
+Godot RPC, board-state replication, attack exchange and disconnect. Windows export,
+executable startup, and the exported game's native-library/configuration readiness
+check also passed. This is a development build, not a published game release.
+
+The existing gameplay and five-process LAN suites passed on both runners. Added
+coverage includes 23 online-menu checks, 28 transport/RPC checks, 14 native lifecycle
+assertions and six configuration/build tests. Each subsequent test artifact records
+its exact source commit and packaging verification in BUILD_INFO.json.
+
+A full graphical match on two Windows PCs, real controller input, home-network
+conditions and long-session behavior still need playtesting. The historical release
+notes below describe their own versions and do not replace these EOS results.
 
 This release targets Godot 4.7.2 stable. The Windows release workflow must pass
 all twelve existing regression suites and the five-process loopback multiplayer

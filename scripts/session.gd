@@ -6,8 +6,11 @@ signal started(seed_value)
 signal round_finished(winner_id)
 signal garbage_arrived(player_id, amount, hole, packet_id)
 signal closed(message)
+signal connection_status(message: String)
+signal room_created(code: String)
 
 const Board = preload("res://scripts/board.gd")
+const EOSPeer = preload("res://scripts/eos_peer.gd")
 const PROTOCOL = 8
 var online = false
 var hosting = false
@@ -18,6 +21,9 @@ var rules = {"clear_ms":120.0,"entry_ms":100.0,"garbage_ms":1000.0,"lock_ms":500
 var screens = 1
 var seed_value = 1
 var net = ENetMultiplayerPeer.new()
+var transport_kind = "local"
+var room_code = ""
+var _hello_sent = false
 var packet_counter = 0
 var attack_rng = RandomNumberGenerator.new()
 var next_target = {}
@@ -28,7 +34,7 @@ var ready_peers = {}
 func _ready():
  multiplayer.peer_connected.connect(_peer_connected)
  multiplayer.peer_disconnected.connect(_peer_disconnected)
- multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1,PROTOCOL))
+ multiplayer.connected_to_server.connect(_connected)
  multiplayer.connection_failed.connect(func(): close_session("Could not reach host. Check address, UDP port and firewall."))
  multiplayer.server_disconnected.connect(func(): close_session("Host disconnected. The match has ended."))
 
@@ -38,9 +44,12 @@ func local_id() -> int:
 func make_local():
  online = false
  hosting = true
+ transport_kind = "local"
  lobby_updated.emit()
 
 func host(port: int) -> Error:
+ if not net is ENetMultiplayerPeer: net = ENetMultiplayerPeer.new()
+ transport_kind = "lan"
  var result = net.create_server(port,12)
  if result == OK:
   multiplayer.multiplayer_peer = net
@@ -50,6 +59,8 @@ func host(port: int) -> Error:
  return result
 
 func join(address: String,port: int) -> Error:
+ if not net is ENetMultiplayerPeer: net = ENetMultiplayerPeer.new()
+ transport_kind = "lan"
  var result = net.create_client(address,port)
  if result == OK:
   multiplayer.multiplayer_peer = net
@@ -57,18 +68,64 @@ func join(address: String,port: int) -> Error:
   hosting = false
  return result
 
+static func eos_available() -> bool:
+ return EOSPeer.available()
+
+func host_eos() -> Error:
+ return _start_eos(true,"")
+
+func join_eos(code: String) -> Error:
+ return _start_eos(false,code)
+
+func _start_eos(as_host: bool,code: String) -> Error:
+ if online: return ERR_ALREADY_IN_USE
+ net.close()
+ net = EOSPeer.new()
+ transport_kind = "eos"
+ hosting = as_host
+ _hello_sent = false
+ net.status_changed.connect(func(message): connection_status.emit(message))
+ net.failed.connect(func(message): close_session(message))
+ net.ready.connect(_eos_connected)
+ var result = net.start(as_host,code)
+ if result != OK:
+  net.close()
+  hosting = false
+ return result
+
+func _eos_connected():
+ online = true
+ room_code = net.room_code
+ multiplayer.multiplayer_peer = net
+ if hosting:
+  room_created.emit(room_code)
+  lobby_updated.emit()
+ else:
+  # An already-connected custom peer can be installed without emitting
+  # connected_to_server; both routes use the same idempotent handshake.
+  _connected.call_deferred()
+
+func _connected():
+ if not online or hosting or _hello_sent: return
+ _hello_sent = true
+ _hello.rpc_id(1,PROTOCOL)
+
 func close_session(message: String = ""):
  running = false
- if online:
-  net.close()
-  multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+ net.close()
+ multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
  online = false
  hosting = false
  roster.clear()
  states.clear()
  ready_peers.clear()
  screens = 1
+ room_code = ""
+ _hello_sent = false
  closed.emit(message)
+
+func _exit_tree():
+ net.close()
 
 func _peer_connected(_id: int):
  pass # A protocol handshake is required before joining the room.
@@ -261,12 +318,18 @@ func _finish(winner_id: String):
  round_finished.emit(winner_id)
 
 func _process(dt: float):
+ if transport_kind == "eos" and not online and net.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING:
+  net.poll()
  if not hosting or not running: return
  publish_clock += dt
  if publish_clock >= 0.05:
   publish_clock = 0
   if online:
-   for id in states: _state.rpc(id,_pack(states[id]))
+    # A rejected ENet client can remain in its graceful-disconnect state for
+    # a few frames. Only admitted peers may receive gameplay snapshots.
+    for id in states:
+     var snapshot = _pack(states[id])
+     for peer in ready_peers: _state.rpc_id(peer,id,snapshot)
  var alive_ids = []
  for p in roster:
   if states.get(p.id,{}).get("alive",true): alive_ids.append(p.id)

@@ -1,0 +1,1 @@
+# Native sources and external SDKs are build inputs, not Godot resources.

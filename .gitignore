@@ -17,3 +17,22 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# EOS: licensed SDK, pinned dependency checkout, native intermediates, and local credentials.
+/native/eos/sdk/
+/native/eos/deps/
+/native/eos/bin/
+/native/eos/.sconsign.dblite
+/native/eos/src/*.os
+/native/eos/src/*.obj
+/native/eos/src/*.o
+/native/eos/src/*.pdb
+/addons/downstack_eos/bin/
+/addons/downstack_eos/downstack_eos.gdextension
+/eos_credentials.cfg
+/.eos_credentials.*
+
+/addons/downstack_eos/*.uid
+
+# Reviewed game-specific runtime archives; never the developer SDK.
+!/native/eos/prebuilt/*.zip
