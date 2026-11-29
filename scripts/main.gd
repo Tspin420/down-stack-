@@ -330,6 +330,7 @@ func _build_ui():
  _build_audio_dialog()
  status = _label("",page,14,"a394b5")
  status.custom_minimum_size.y = 20
+ status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  spectator_banner = PanelContainer.new()
  spectator_banner.add_theme_stylebox_override("panel",_neon_style("241429",NEON_PINK))
  page.add_child(spectator_banner)

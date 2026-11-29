@@ -43,6 +43,8 @@ var _incoming = []
 var _events = []
 var _started_at = 0
 var _last_hello = 0
+var _last_offer = -500
+var _host_contact = false
 var _room_ready = false
 var _closed = false
 
@@ -74,7 +76,7 @@ static func new_code() -> String:
  for value in bytes: code += CODE_ALPHABET[value % CODE_ALPHABET.length()]
  return code
 
-func start(as_host: bool, code: String = "", native_bridge: Object = null, force_relays: bool = false) -> Error:
+func start(as_host: bool, code: String = "", native_bridge: Object = null, force_relays: bool = true) -> Error:
  if _status != CONNECTION_DISCONNECTED or _closed: return ERR_ALREADY_IN_USE
  room_code = new_code() if as_host and code.is_empty() else normalize_code(code)
  if not valid_code(room_code): return ERR_INVALID_PARAMETER
@@ -83,6 +85,7 @@ func start(as_host: bool, code: String = "", native_bridge: Object = null, force
  _server = as_host
  _status = CONNECTION_CONNECTING
  _started_at = Time.get_ticks_msec()
+ print("[EOS] Starting %s; relay=%s"%["host" if as_host else "guest","forced" if force_relays else "automatic"])
  # Queue native callbacks: a UI failure/cancel can free a session, so never
  # release the EOS platform from within one of its own callbacks.
  bridge.authenticated.connect(func(): _queue_event(["auth"]))
@@ -120,9 +123,10 @@ func _poll():
   if _closed: return
   match event[0]:
    "auth":
+    _started_at = Time.get_ticks_msec()
     var error = bridge.create_room(room_code) if _server else bridge.join_room(room_code)
     if error != OK: _fail("Could not open the online room. Please try again.")
-   "status": status_changed.emit(event[1])
+   "status": _report(event[1])
    "members": _update_members(event[1])
    "room": _opened(event[1],event[2])
    "packet": _receive(event[1],event[2],event[3])
@@ -132,11 +136,21 @@ func _poll():
  var now = Time.get_ticks_msec()
  if _status == CONNECTION_CONNECTING:
   if now - _started_at > CONNECT_TIMEOUT:
-   _fail("Could not connect to the online room. Check the code and internet connection.")
+   if _room_ready:
+    _fail("Room found, but the host connection timed out. Both players should use the latest test build, then create a new room.")
+   else:
+    _fail("Could not connect to the online room. Check the code and internet connection.")
    return
-  if _room_ready and not _server and now - _last_hello >= 500:
+  if _room_ready and not _server and _host_contact and now - _last_hello >= 500:
    _last_hello = now
    _send_control(_host_uid,HELLO)
+ if _server and _room_ready and not _refuse and now - _last_offer >= 500:
+  _last_offer = now
+  # The native bridge pre-accepts these authenticated members before notifying
+  # us. Initiating here prevents the guest racing that membership notification.
+  for uid in _members:
+   if uid != bridge.get_local_user_id() and not _blocked.has(uid) and _peers.find_key(uid) == null:
+    _send_control(uid,HELLO)
  for key in _partial.keys():
   if _closed: return
   if not _partial.has(key): continue
@@ -145,6 +159,10 @@ func _poll():
    var uid = _partial[key].uid
    _partial.erase(key)
    if reliable: _transport_failure(uid,"A reliable connection timed out.")
+
+func _report(message: String):
+ print("[EOS] "+message)
+ status_changed.emit(message)
 
 func _opened(code: String,owner: String):
  if code != room_code or owner.is_empty():
@@ -156,19 +174,24 @@ func _opened(code: String,owner: String):
   _fail("The host has left this room.")
   return
  _room_ready = true
+ _started_at = Time.get_ticks_msec() # Give P2P its own budget after login/join.
  if _server:
   if owner != bridge.get_local_user_id():
    _fail("Could not verify the online host.")
    return
   _id = 1
   _status = CONNECTION_CONNECTED
+  print("[EOS] Host room ready")
   ready.emit()
  else:
-  status_changed.emit("Connecting to host…")
-  _send_control(_host_uid,HELLO)
-  _last_hello = Time.get_ticks_msec()
+  # Wait for host contact: room admission on this machine does not guarantee
+  # the host has received its membership update yet.
+  _report("Room found. Waiting for host connection...")
 
 func _update_members(members: PackedStringArray):
+ if members != _members:
+  print("[EOS] Room membership updated: %d players"%members.size())
+  _last_offer = -500
  _members = members
  for id in _peers.keys():
   if not _peers[id] in _members: _drop_peer(id)
@@ -196,6 +219,12 @@ func _receive(uid: String,packet: PackedByteArray,eos_channel: int):
  var kind = packet[20]
  if kind != DATA:
   if eos_channel != 0 or packet.size() != HEADER: return
+  if kind == HELLO and not _server and uid == _host_uid and _status == CONNECTION_CONNECTING:
+   if not _host_contact: _report("Host reached. Completing connection...")
+   _host_contact = true
+   _last_hello = Time.get_ticks_msec()
+   _send_control(_host_uid,HELLO)
+   return
   if kind == HELLO and _server and uid != bridge.get_local_user_id():
    var existing = _peers.find_key(uid)
    if existing != null:
@@ -205,6 +234,7 @@ func _receive(uid: String,packet: PackedByteArray,eos_channel: int):
     _next_id += 1
     if _send_control(uid,WELCOME,assigned) == OK:
      _peers[assigned] = uid
+     print("[EOS] Guest transport connected")
      peer_connected.emit(assigned)
   elif kind == WELCOME and not _server and uid == _host_uid and _status == CONNECTION_CONNECTING:
    var assigned = packet.decode_u32(24)
@@ -212,6 +242,7 @@ func _receive(uid: String,packet: PackedByteArray,eos_channel: int):
    _id = assigned
    _peers[1] = uid
    _status = CONNECTION_CONNECTED
+   print("[EOS] Host transport connected")
    ready.emit() # Session attaches to SceneMultiplayer before its peer signal.
    if not _closed: peer_connected.emit(1)
   elif kind == GOODBYE:
@@ -338,6 +369,7 @@ func _transport_failure(uid: String,message: String):
 
 func _fail(message: String):
  if _closed: return
+ print("[EOS] Connection failed: "+message)
  _close()
  failed.emit(message)
 

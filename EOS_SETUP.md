@@ -1,15 +1,34 @@
 # EOS development setup
 
 Downstack's optional EOS transport uses Connect Device ID guest login, EOS lobbies
-with shareable room codes, and EOS P2P with direct connections and relay fallback.
+with shareable room codes, and EOS P2P with forced relays in this test build.
 Friends do not need to register an Epic account. The host remains authoritative
 for the room and match; there is no host migration. Local play and direct LAN/IP
 connections continue to use their existing paths.
 
 This development branch does not publish a release or change the existing
 0.9.2 download. Successful Windows checks provide a separate
-**Downstack-EOS-Windows-test** Actions artifact, retained for 14 days. Extract the
+**Downstack-EOS-Host-Fix-1-Windows** Actions artifact, retained for 14 days. Extract the
 artifact, then extract its game ZIP into a new folder for testing.
+
+## Host-fix test 1
+
+Both players must extract and use this same test build, then create a new room.
+The host now initiates the P2P handshake only after its native bridge confirms
+and pre-accepts the guest's EOS lobby membership. Guests wait for that authenticated
+host contact before sending their handshake. This avoids early guest traffic
+being rejected while the host's membership update is still pending. The old
+test build's host does not initiate this handshake; update both PCs.
+
+Online play forces Epic relay on both ends. Login, lobby lookup, and host
+handshake each get a separate timeout budget. Progress and errors identify the
+stage reached, and safe `[EOS]` log lines record those stages without room codes,
+user IDs, credentials, or tokens. If joining still fails, the Windows log is
+`%APPDATA%\\Godot\\app_userdata\\Downstack\\logs\\godot.log`.
+
+The relay workflow now covers Linux host/Windows guest and Windows host/Windows
+guest pairs on separate runners. A fresh room code is generated for each pair.
+The Windows host job exports the downloadable test build after its live test.
 
 ## Source checkout
 
@@ -89,11 +108,11 @@ authorized private SDK source; repository access alone does not supply one.
 
 `python tools/run_checks.py` includes existing gameplay/LAN checks plus offline
 EOS transport and menu checks. The dedicated **EOS development checks** workflow
-runs a Linux host and Windows client on separate GitHub-hosted runners. It
+runs Linux-host/Windows-guest and Windows-host/Windows-guest pairs on separate GitHub-hosted runners. It
 stages each reviewed runtime, runs regressions, then uses the repository's
 `EOS_CLIENT_SECRET` for `tests/eos_live_test.gd` with forced relays. Both roles
-use a shared test room code derived from the workflow run ID and attempt. After
-successful Windows live checks, the workflow exports and smoke-tests the Windows
+use a shared test room code derived from the workflow run ID, attempt, and pair. After
+successful Windows host live checks, the workflow exports and smoke-tests the Windows
 game, then uploads only the packaged game ZIP and checksum. The player-client
 configuration is bundled inside the game pack, as required for guest login;
 the loose configuration file is deleted and never uploaded or printed. A missing

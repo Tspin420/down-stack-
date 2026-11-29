@@ -10,15 +10,23 @@ class Wire:
  var endpoints = {}
  var code = ""
  var owner = "host"
+ var members = PackedStringArray()
  var pending = []
  var delivered = []
  var held = false
+ var enforce_membership = false
+ var early_rejections = 0
  func flush():
   if held: return
   var packets = pending
   pending = []
   for p in packets:
-   if endpoints.has(p.to): endpoints[p.to].packet_received.emit(p.from,p.bytes,p.channel)
+   if not endpoints.has(p.to): continue
+   if enforce_membership and not p.from in endpoints[p.to].get_members():
+    early_rejections += 1
+    endpoints[p.from].connection_closed.emit(p.to)
+    continue
+   endpoints[p.to].packet_received.emit(p.from,p.bytes,p.channel)
 
 class Bridge:
  extends RefCounted
@@ -33,11 +41,15 @@ class Bridge:
  var uid = "host"
  var auth_pending = false
  var stopped = false
+ var visible_members = PackedStringArray()
+ var configured_relays = false
  func _init(bus,user):
   wire = bus
   uid = user
   wire.endpoints[uid] = self
- func initialize(_config,_cache): return OK
+ func initialize(config,_cache):
+  configured_relays = config.get("force_relays",false)
+  return OK
  func login_guest(_name):
   auth_pending = true
   return OK
@@ -49,12 +61,15 @@ class Bridge:
  func create_room(code):
   wire.code = code
   wire.owner = uid
+  wire.members = PackedStringArray([uid])
   room_members_changed.emit(get_members())
   room_ready.emit(code,uid)
   return OK
  func join_room(code):
   if wire.code != code: return ERR_DOES_NOT_EXIST
-  room_members_changed.emit(get_members())
+  if not uid in wire.members: wire.members.append(uid)
+  for endpoint in wire.endpoints.values():
+   endpoint.room_members_changed.emit(endpoint.get_members())
   room_ready.emit(code,wire.owner)
   return OK
  func send_packet(to,data,channel,_reliable):
@@ -63,7 +78,7 @@ class Bridge:
   wire.pending.append(p)
   wire.delivered.append(p)
   return OK
- func get_members(): return PackedStringArray(wire.endpoints.keys())
+ func get_members(): return (visible_members if not visible_members.is_empty() else wire.members).duplicate()
  func get_host_user_id(): return wire.owner
  func get_local_user_id(): return uid
  func close(): stopped = true
@@ -155,9 +170,72 @@ func run():
  client.close()
  check(hb.stopped and cb.stopped,"closing peers closes native bridge")
  wire.endpoints.clear()
+ delayed_membership()
  await integration()
  print("EOS TRANSPORT TESTS: %d checks, %d failures"%[checks,failures])
  quit(0 if failures == 0 else 1)
+
+func delayed_membership():
+ # Model the native bridge rejecting traffic before its lobby cache catches up.
+ # Joining the EOS lobby does not mean the host has received that update yet.
+ var wire = Wire.new()
+ wire.enforce_membership = true
+ var hb = Bridge.new(wire,"host")
+ var cb = Bridge.new(wire,"client")
+ hb.visible_members = PackedStringArray(["host"])
+ var host = Peer.new()
+ var client = Peer.new()
+ host.start(true,"",hb)
+ host.poll()
+ host.poll()
+ client.start(false,host.room_code,cb)
+ client._started_at = Time.get_ticks_msec()-Peer.CONNECT_TIMEOUT-1
+ client.poll() # Authentication success gives lobby lookup a fresh budget.
+ client._started_at = Time.get_ticks_msec()-Peer.CONNECT_TIMEOUT-1
+ client.poll() # Room admission gives the host handshake a fresh budget.
+ pump(host,client)
+ check(wire.early_rejections == 0,"guest waits for host membership before sending connection traffic")
+ check(client.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING,"delayed host membership keeps the guest pending")
+ check(Time.get_ticks_msec()-client._started_at < 1000,"login and room lookup cannot consume the host handshake deadline")
+ client._receive("intruder",host._header(Peer.HELLO),0)
+ check(not client._host_contact,"a nonmember cannot trigger the guest handshake")
+ hb.visible_members = PackedStringArray(["host","client"])
+ hb.room_members_changed.emit(hb.visible_members)
+ host.poll()
+ wire.pending.clear() # Drop first offer to exercise the host's retry path.
+ host._last_offer = -500
+ pump(host,client)
+ check(client.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED,"late host membership completes the handshake without reconnecting")
+ check(hb.configured_relays and cb.configured_relays,"normal online connections force Epic relay on both ends")
+ var admitted = host._peers.size()
+ host._receive("client",client._header(Peer.HELLO),0)
+ pump(host,client)
+ check(host._peers.size() == admitted and client.get_unique_id() == 2,"repeated handshake packets do not allocate another player ID")
+ host.close()
+ client.close()
+ wire.endpoints.clear()
+ # An unresponsive/older host must report failure once and stop all traffic.
+ wire = Wire.new()
+ hb = Bridge.new(wire,"host")
+ cb = Bridge.new(wire,"client")
+ host = Peer.new()
+ client = Peer.new()
+ host.start(true,"",hb)
+ host.poll()
+ host.poll()
+ var errors = []
+ client.failed.connect(func(message): errors.append(message))
+ client.start(false,host.room_code,cb)
+ client.poll()
+ client.poll()
+ client._started_at = Time.get_ticks_msec()-Peer.CONNECT_TIMEOUT-1
+ client.poll()
+ client.poll()
+ check(errors.size() == 1 and errors[0].contains("Room found") and cb.stopped,"host timeout emits one specific failure and closes the bridge")
+ check(client.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED,"timeout stops the connecting state")
+ host.close()
+ client.close()
+ wire.endpoints.clear()
 
 func integration():
  # Exercise the actual SceneMultiplayer RPC path with the real FallSession,
