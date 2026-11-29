@@ -1,16 +1,15 @@
-# Downstack 0.9.2
+# Downstack 0.9.2.1
 
-**EOS development build:** this branch adds online rooms with shareable codes.
-The published 0.9.2 download below remains the previous version; the EOS test
-download is an artifact of the **EOS development checks** workflow. This is a
-development build awaiting a full match test on two Windows computers.
+**Online hosting hotfix:** this release includes code-based online rooms and fixes
+the host handshake that could leave guests at **Connecting to host**.
+Both the host and guests should update to **0.9.2.1**.
 
-To try it, extract the entire test ZIP and keep its files together. Choose
+To play, extract the entire ZIP and keep its files together. Choose
 **Network play → Online → Create room**, then use **Copy code** in the lobby.
 Your friend chooses **Network play → Online**, pastes that code, and clicks
 **Join room**. Add players on each computer as usual, then the host starts the
 match. Guest sign-in is automatic: players do not create or sign into an Epic
-account. EOS can relay the connection when a direct path is unavailable, so
+account. This version uses Epic relays for online connections, so
 normal online play does not need router port forwarding. The host must keep
 the room open. **LAN / direct IP** remains available separately.
 
@@ -20,7 +19,7 @@ The project is intended to remain free to download and play. It is a personal ho
 
 Previously named Counterfall. Original project code, synthesized audio, and an icon created for Downstack; no files from another game are required.
 
-[Download the latest Windows release](https://github.com/Tspin420/down-stack-/releases/latest). Choose the **Downstack_Windows_0.9.2.zip** asset; GitHub’s source-code ZIP is for development.
+[Download the latest Windows release](https://github.com/Tspin420/down-stack-/releases/latest). Choose the **Downstack_Windows_0.9.2.1.zip** asset; GitHub’s source-code ZIP is for development.
 
 ## Start on Windows
 
@@ -39,7 +38,11 @@ Navigate menus with arrow keys or the controller D-pad; Enter / the south face b
 
 If shortcut creation is restricted by your Windows configuration, right-click Downstack.exe, choose Show more options if needed, then Send to > Desktop (create shortcut). Neither method moves the EXE or PCK.
 
-**Publisher warning:** This is still an unsigned development build. Renaming it and adding an icon do not create a verified publisher or guarantee that Windows SmartScreen stops warning. No certificate, security-setting change, or antivirus exception is installed. Trusted release signing needs a real signing identity and certificate; even newly signed applications can receive reputation warnings. The Windows executable has been exported and inspected, but not run on Windows hardware here. See VALIDATION.md.
+**Publisher warning:** This is still an unsigned development build. Renaming it and adding an icon do not create a verified publisher or guarantee that Windows SmartScreen stops warning. No certificate, security-setting change, or antivirus exception is installed. Trusted release signing needs a real signing identity and certificate; even newly signed applications can receive reputation warnings. The Windows executable is checked on Windows CI runners. Graphics, controllers and frame pacing still need testing on players' PCs. See VALIDATION.md.
+
+## New in 0.9.2.1
+
+Online rooms now use automatic guest sign-in, shareable room codes and Epic relays. The host waits for confirmed room membership before initiating the connection handshake. Connection stages have separate timeouts and useful failure messages. See RELEASE_NOTES.md for updating and verification details.
 
 ## New in 0.9.2
 
@@ -61,7 +64,7 @@ Clean-source rebuild with the same gameplay, settings and protocol 8. The source
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for this update, [CHANGELOG.md](CHANGELOG.md) for earlier releases and [VALIDATION.md](VALIDATION.md) for checks and remaining hardware tests.
 
-Release validation passed all **1117 assertions** and the five-process multiplayer test on both Linux and Windows. The exported Windows executable also passed headless startup. [Windows build and test results](https://github.com/Tspin420/down-stack-/actions/runs/43645098780).
+The release workflow checks gameplay, five-process LAN play, and live online connections on Linux and Windows before publishing the verified Windows package. See [VALIDATION.md](VALIDATION.md) for the tested scope and remaining playtests.
 
 ## Updating an existing installation
 
@@ -99,7 +102,7 @@ Up to four active players may share one room, with any mix of local and remote p
 
 **LAN:** Open **Network play → Create lobby**. Other computers open **Network play**, enter the host's LAN address and matching UDP port, then select **Join lobby**. A pending connection can be canceled; failed connections keep the address for retry. Add players on each computer. The host starts the round.
 
-**Internet using LAN / direct IP:** Direct connections use the host's reachable address. The host's network must route the selected UDP port (default 42970) to that computer. Firewall permission and router port forwarding may be needed for this mode. Use **Online** in an EOS-enabled build for automatic NAT traversal and relay fallback.
+**Internet using LAN / direct IP:** Direct connections use the host's reachable address. The host's network must route the selected UDP port (default 42970) to that computer. Firewall permission and router port forwarding may be needed for this mode. Use **Online** for room-code connections through Epic relays.
 
 **Host as viewer:** Leave your player slots empty. Remote players join and add themselves; you can start/end rounds and watch without playing. Remote spectators likewise join without adding a player. A **CURRENTLY SPECTATING** banner appears at the top whenever you have no player slot in an online room, including while watching a match. Adding a local player hides it; removing your last local player restores it. No extra spectator button is needed. The room accepts twelve remote computer connections plus the host, with four active players total.
 
@@ -150,7 +153,7 @@ Multiplayer protocol 8 requires the updated gravity curve and retains the numeri
 
 ## Limits
 
-This is an independent falling-block puzzle game in development. No matchmaking, friend list, invite codes, automatic port setup, relay, ranked ladder, host migration, replay system, bots, or competitive anti-cheat. Each computer simulates its own boards; the host coordinates routing/results. Input never waits for a remote player, and remote views update at 20 Hz. Real Windows performance, controller behavior, WAN conditions, and exhaustive rotation/top-out edge cases still need playtesting.
+This is an independent falling-block puzzle game in development. Online room codes and Epic relay connections are included. There is no matchmaking, friend list, ranked ladder, host migration, replay system, bots, or competitive anti-cheat. Each computer simulates its own boards; the host coordinates routing/results. Input never waits for a remote player, and remote views update at 20 Hz. Real Windows performance, controller behavior, WAN conditions, and exhaustive rotation/top-out edge cases still need playtesting.
 
 ## Source and builds
 

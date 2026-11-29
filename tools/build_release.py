@@ -19,6 +19,7 @@ import zipfile
 from make_shortcut_helper import build as build_shortcut
 from check_branding import main as check_branding
 from package_vc_runtime import package as package_vc_runtime
+from release_version import read_version
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = os.environ.get("GODOT_BIN", "godot")
@@ -38,8 +39,7 @@ def build(destination):
     if check_branding() != 0:
         raise SystemExit("Resolve the branding audit before packaging a release.")
     project = (ROOT / "project.godot").read_text()
-    version = re.search(r'^config/version="([0-9]+\.[0-9]+\.[0-9]+)"$',
-                        project, re.M).group(1)
+    version = read_version(ROOT)
     def setting(name):
         return int(re.search(r"^" + re.escape(name) + r"=(\d+)$", project, re.M).group(1))
     protocol = int(re.search(r"^const PROTOCOL = (\d+)$",
@@ -47,10 +47,6 @@ def build(destination):
     engine_version = command([ENGINE, "--version"])
     if not engine_version.startswith("4.7.2.stable"):
         raise SystemExit("Use Godot 4.7.2 Standard and matching export templates.")
-    preset = (ROOT / "export_presets.cfg").read_text()
-    for field in ("file_version", "product_version"):
-        if f'application/{field}="{version}.0"' not in preset:
-            raise SystemExit("Windows version metadata differs from project.godot")
     source_commit = command(["git", "rev-parse", "HEAD"], cwd=ROOT)
     source_dirty = bool(command(["git", "status", "--porcelain"], cwd=ROOT))
     eos_enabled = (ROOT / "eos_credentials.cfg").is_file()

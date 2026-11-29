@@ -1,3 +1,24 @@
+# Downstack 0.9.2.1 — 28 November 2026
+
+Added online rooms with shareable codes and automatic EOS guest sign-in.
+Online connections use Epic relays, so hosting does not require port forwarding
+or a player Epic account. LAN/direct-IP and local play remain available.
+
+Fixed the host-membership race by starting the handshake after the host accepts
+the room member. Added per-stage connection timeouts, persistent failure messages,
+safe progress logs, handshake retries, and board snapshots restricted to admitted
+players. This addresses the failure where joining another host worked but guests
+could not connect when the affected computer hosted.
+
+Windows packages include the verified native online runtime and app-local
+Microsoft runtime dependencies. Release tooling supports three- or four-part
+versions; 0.9.2.1 uses matching Windows file/product metadata. Publication waits
+for live Linux-host/Windows-guest and Windows-host/Windows-guest checks and uses
+the verified Windows package from that exact commit.
+
+Game rules, protocol 8, handling, saved settings, and Sprint records are retained.
+A graphical match on the players' own PCs remains part of playtesting.
+
 # Downstack 0.9.2 — 15 November 2026
 
 Upgraded the bundled engine from Godot 4.6.3 to 4.7.2 stable, including the

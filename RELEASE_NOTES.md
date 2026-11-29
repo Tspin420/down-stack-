@@ -1,33 +1,51 @@
-# Downstack 0.9.2
+# Downstack 0.9.2.1
 
-Download **Downstack_Windows_0.9.2.zip**, extract it into a new folder, and open
-**Downstack.exe**. Keep the EXE and PCK together.
+Download **Downstack_Windows_0.9.2.1.zip**, extract the entire ZIP into a new
+folder, and open **Downstack.exe**. Keep all packaged files together.
+Both the host and every guest should use 0.9.2.1 for online play.
 
 ## Changes
 
-- Upgraded the bundled engine from Godot 4.6.3 to **Godot 4.7.2 stable**.
-- Updated the checksum-pinned build editor and matching Windows export templates.
-- Updated bundled Godot and third-party notices from the official 4.7.2 source.
-- Packaging checks that the exported runtime and editor versions match.
-- Retained game code and assets, protocol 8, 120 Hz gameplay, 20 Hz remote
-  snapshots, uncapped rendering, VSync off, and existing controls and rules.
+- Online rooms with shareable codes and automatic guest sign-in through Epic
+  Online Services. Players do not need an Epic account or router port forwarding.
+- Fixed a hosting race that could leave a guest at "Connecting to host": the host
+  now initiates the handshake after confirming the guest's room membership.
+- Online connections use Epic relays, avoiding direct host-reachability differences.
+- Each connection stage has its own timeout, visible failure messages, and safe
+  progress logging. Handshake retries handle dropped initial contact.
+- Board snapshots go only to admitted players, including while an incompatible
+  LAN client is being disconnected.
+- Bundled the verified Windows online runtime and Microsoft runtime dependencies.
+- Version 0.9.2.1 appears in game metadata, Windows file/product properties,
+  the ZIP name, and BUILD_INFO.json.
+
+Godot remains 4.7.2 stable. Protocol 8, 120 Hz gameplay, 20 Hz remote snapshots,
+uncapped rendering, VSync off, controls, and game rules are retained.
+
+## Online play
+
+Choose **Network play → Online → Create room**, then **Copy code**.
+Your friend chooses **Network play → Online**, pastes the code, and clicks
+**Join room**. Add players on each computer; the host starts the match.
 
 ## Verification
 
-Publication requires all twelve regression suites, the five-process loopback
-multiplayer test, the source wording audit, Windows x64 export, exported-runtime
-version verification, exported-game headless startup and ZIP integrity checks.
-The [Windows release workflow](https://github.com/Tspin420/down-stack-/actions/workflows/release.yml)
-records the results. BUILD_INFO.json inside the ZIP records the engine version
-and source commit used to build it.
+Publication is gated on the gameplay, input, online transport, native lifecycle,
+configuration, and version tests; five-process LAN tests; and live EOS tests
+between separate Linux-host/Windows-guest and Windows-host/Windows-guest runners.
+The Windows package must pass export, executable startup, online-runtime
+readiness, runtime-signature verification, and ZIP-integrity checks.
 
-Physical-controller behavior, graphics, WAN play and frame pacing still need
-playtesting on your PC. This engine update is not a measured performance claim.
-The Windows executable remains unsigned.
+The release publishes that verified package after checking its checksum,
+version, and exact source commit. See the
+[Windows release workflow](https://github.com/Tspin420/down-stack-/actions/workflows/release.yml)
+for the results. BUILD_INFO.json identifies the source and engine used.
+
+A full graphical match on your two Windows PCs, controller behavior, frame
+pacing, and long-session behavior still need playtesting. The executable is unsigned.
 
 ## Updating
 
-Close the old game and extract this ZIP to a new folder. Saved settings and
-Sprint records remain in the existing per-user location; no reset or separate
-Godot installation is needed. Recreate your desktop shortcut from the new folder.
-Use the same Downstack build for everyone in a multiplayer room.
+Close the old game and extract the new ZIP to a new folder. Saved settings and
+Sprint records remain in their existing per-user location. Recreate your desktop
+shortcut from the new folder. No separate Godot installation or settings reset is needed.

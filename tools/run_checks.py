@@ -29,4 +29,5 @@ if __name__ == "__main__":
                 {**os.environ, "XDG_DATA_HOME": profile, "APPDATA": profile})
     import sys
     run([sys.executable, "tests/eos_build_test.py"])
+    run([sys.executable, "tests/release_version_test.py"])
     run([sys.executable, "tests/run_network_tests.py"])

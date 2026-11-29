@@ -4,6 +4,10 @@ on:
   push:
     branches: [eos-guest-multiplayer]
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      EOS_CLIENT_SECRET:
+        required: true
 
 permissions:
   contents: read
@@ -43,6 +47,12 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Read and validate package version
+        id: version
+        shell: bash
+        run: |
+          version="$(python tools/release_version.py)"
+          echo "number=$version" >> "$GITHUB_OUTPUT"
       - name: Install verified Godot editor and Windows templates when applicable
         run: python tools/install_ci_godot.py
       - name: Verify and stage the EOS game runtime
@@ -61,11 +71,11 @@ jobs:
       - name: Export and smoke-test the Windows game package
         if: matrix.package
         run: python tools/build_release.py --output "${{ runner.temp }}/eos-package"
-      - name: Upload the Windows EOS test download
+      - name: Upload the verified Windows download
         if: success() && matrix.package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Downstack-EOS-Host-Fix-1-Windows
+          name: Downstack-Windows-${{ steps.version.outputs.number }}
           path: ${{ runner.temp }}/eos-package/*
           retention-days: 14
           if-no-files-found: error
