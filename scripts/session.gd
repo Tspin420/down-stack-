@@ -325,7 +325,11 @@ func _process(dt: float):
  if publish_clock >= 0.05:
   publish_clock = 0
   if online:
-   for id in states: _state.rpc(id,_pack(states[id]))
+    # A rejected ENet client can remain in its graceful-disconnect state for
+    # a few frames. Only admitted peers may receive gameplay snapshots.
+    for id in states:
+     var snapshot = _pack(states[id])
+     for peer in ready_peers: _state.rpc_id(peer,id,snapshot)
  var alive_ids = []
  for p in roster:
   if states.get(p.id,{}).get("alive",true): alive_ids.append(p.id)
