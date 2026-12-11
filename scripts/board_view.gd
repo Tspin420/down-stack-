@@ -233,8 +233,10 @@ func _draw_well(origin: Vector2,width: float,height: float,cell: float):
  draw_rect(well.grow(4),Color("49616f"),false,1.0)
  draw_rect(well.grow(2),Color("050a11"))
  draw_rect(well,Color("080e17"))
- for y in 21: draw_line(origin+Vector2(0,y*cell),origin+Vector2(width,y*cell),Color("15202e"),1)
- for x in 11: draw_line(origin+Vector2(x*cell,0),origin+Vector2(x*cell,height),Color("15202e"),1)
+ # Native one-pixel lines stay visible when the canvas is scaled down.
+ # Positive widths become subpixel quads and can skip entire rows/columns.
+ for y in 21: draw_line(origin+Vector2(0,y*cell),origin+Vector2(width,y*cell),Color("15202e"),-1.0)
+ for x in 11: draw_line(origin+Vector2(x*cell,0),origin+Vector2(x*cell,height),Color("15202e"),-1.0)
  var accent = Color("7cbab7") if own else Color("60758e")
  # Short corner accents keep the boundary readable without a luminous full frame.
  for x in 2:
