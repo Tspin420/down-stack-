@@ -1,0 +1,13 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="FinalPeakLimiter"]
+ceiling_db = -1.0
+pre_gain_db = 0.0
+
+[resource]
+bus/0/name = &"Master"
+bus/0/effect/0/effect = SubResource("FinalPeakLimiter")
+bus/0/effect/0/enabled = true
+bus/1/name = &"SFX"
+bus/1/volume_db = 0.0
+bus/1/send = &"Master"
