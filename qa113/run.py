@@ -23,6 +23,12 @@ CASES = {
     "solo_practice_audio": "SOLO MIX END failures=0",
 }
 ERROR = re.compile(r"ERROR:|\bFAIL(?:ED)?\b|[1-9]\d* failures\b|failures[= ][1-9]")
+LANE = sys.argv[1] if len(sys.argv) > 1 else ""
+if LANE == "audio":
+    CASES = {"solo_practice_audio": "SOLO MIX END failures=0"}
+elif LANE:
+    assert LANE in ("0", "1", "2", "3")
+    CASES = {"fuzz": "FUZZ PASS "}
 def run(args, timeout, marker=None):
     with tempfile.TemporaryDirectory() as home:
         env = os.environ.copy()
@@ -34,6 +40,10 @@ def run(args, timeout, marker=None):
             cwd=PROJECT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, errors="replace", timeout=timeout)
         print(p.stdout)
+        for line in p.stdout.splitlines():
+            if line.startswith(("FUZZ PASS ", "BOARD SOAK ", "solo mix seconds=", "settled output peak=", "FAIL ")):
+                with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as summary:
+                    print("| Details | `" + line.replace("|","/")[:1400] + "` |", file=summary)
         return p.returncode == 0 and not ERROR.search(p.stdout) and (not marker or marker in p.stdout)
 
 def test(name, marker):
@@ -48,7 +58,11 @@ def test(name, marker):
             '[node name="QA" type="Node"]\nscript=ExtResource("1")\n')
         args.append("res://qa.tscn")
     if name == "solo_practice_audio":
-        args += ["--", "--seconds=90"]
+        args += ["--", "--seconds=3600" if LANE else "--seconds=90"]
+    if name == "fuzz":
+        args += ["--", LANE]
+    if LANE:
+        return run(args, 4600, marker)
     return run(args, 210 if name in ("desktop_soak", "solo_practice_audio") else 65, marker)
 
 if 'config/version="0.9.2.1-preview11.3"' not in (PROJECT / "project.godot").read_text():
@@ -57,7 +71,7 @@ if not run(["--import"], 160):
     sys.exit("Project import failed")
 failed = []
 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as report:
-    print("### Preview 11.3 Windows source\nHeadless with dummy audio, simulated EOS and a two-hour accelerated board test.\n\n| Suite | Result |\n|---|---|", file=report)
+    print("### Preview 11.3 Windows source\n" + (("One hour of hosted practice with dummy audio." if LANE=="audio" else "Seeded input and state checks, batch "+LANE) if LANE else "Headless with dummy audio, simulated EOS and a two-hour accelerated board test.") + "\n\n| Suite | Result |\n|---|---|", file=report)
     for name, marker in CASES.items():
         print("::group::" + name)
         try:
