@@ -1,36 +1,68 @@
 """Launch separate headless host and guest instances with isolated profiles."""
-import os, socket, subprocess, tempfile, sys
+import os
 from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
 
 project = Path(__file__).resolve().parent / "desktop"
 engine = sys.argv[1]
-for fps in (30,60,144,240):
-    with tempfile.TemporaryDirectory() as tmp:
-        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
-            sock.bind(("127.0.0.1",0))
-            port = sock.getsockname()[1]
-        jobs = {}
-        try:
-            for role in ("host","guest"):
-                env = os.environ.copy()
-                for key in ("APPDATA","LOCALAPPDATA","XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME"):
-                    path = Path(tmp)/role/key
-                    path.mkdir(parents=True)
-                    env[key] = str(path)
-                jobs[role] = subprocess.Popen([engine,"--headless","--audio-driver","Dummy","--max-fps",str(fps),
-                    "--","--room-check="+role,"--room-check-lan","--room-check-port="+str(port),
-                    "--room-file="+str(Path(tmp)/"ready")],cwd=project,env=env,stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace")
-            failed = False
-            for role,job in jobs.items():
-                log = job.communicate(timeout=35)[0]
-                print(fps,role,log,flush=True)
-                failed |= bool(job.returncode or "ROOM CHECK PASS:" not in log or "ERROR:" in log)
-            if failed:
-                raise SystemExit("Loopback failed")
-        finally:
-            for job in jobs.values():
-                if job.poll() is None:
+
+def match(fps, tmp):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    ready = tmp / "ready"
+    jobs = {}
+    passed = True
+    try:
+        for role in ("host", "guest"):
+            env = os.environ.copy()
+            for key in ("APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+                path = tmp / role / key
+                path.mkdir(parents=True)
+                env[key] = str(path)
+            with (tmp / role / "out.log").open("wb") as output:
+                jobs[role] = subprocess.Popen([
+                    engine, "--headless", "--audio-driver", "Dummy", "--max-fps", str(fps),
+                    "--log-file", (tmp / role / "engine.log").as_posix(),
+                    "--", "--room-check="+role, "--room-check-lan", "--room-check-port="+str(port),
+                    "--room-file="+ready.as_posix()
+                ], cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT)
+            if role == "host":
+                end = time.monotonic()+15
+                while not ready.exists() and jobs[role].poll() is None and time.monotonic()<end:
+                    time.sleep(0.05)
+                if not ready.exists():
+                    print("Host did not publish the room")
+                    break
+        end = time.monotonic()+25
+        while time.monotonic()<end and any(j.poll() is None for j in jobs.values()):
+            if any(j.poll() not in (None,0) for j in jobs.values()):
+                break
+            time.sleep(0.1)
+    finally:
+        for role,job in jobs.items():
+            if job.poll() is None:
+                passed = False
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(job.pid)], check=False)
+                else:
                     job.kill()
-                    job.wait()
+                job.wait(timeout=10)
+            log = (tmp / role / "out.log").read_text(encoding="utf-8", errors="replace")
+            engine_log = tmp / role / "engine.log"
+            if engine_log.exists() and "ROOM CHECK PASS:" not in log:
+                log += engine_log.read_text(encoding="utf-8", errors="replace")
+            print(fps, role, job.returncode, log[:5000], flush=True)
+            if job.returncode or "ROOM CHECK PASS:" not in log or "ERROR:" in log:
+                passed = False
+    if len(jobs)!=2 or not passed:
+        raise SystemExit("Loopback failed")
+
+for rate in (30, 60, 144, 240):
+    with tempfile.TemporaryDirectory() as folder:
+        match(rate, Path(folder).resolve())
 print("LOOPBACK PASS")

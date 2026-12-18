@@ -30,7 +30,7 @@ ERROR = re.compile(r"ERROR:|\bFAIL(?:ED)?\b|[1-9]\d* failures\b|failures[= ][1-9
 LANE = sys.argv[1] if len(sys.argv) > 1 else ""
 if LANE == "audio":
     CASES = {"solo_practice_audio": "SOLO MIX END failures=0"}
-elif LANE:
+elif LANE and LANE != "network":
     assert LANE in ("0", "1", "2", "3")
     CASES = {"fuzz": "FUZZ PASS "}
 def run(args, timeout, marker=None):
@@ -75,8 +75,9 @@ if 'config/version="0.9.2.1-preview11.3"' not in (PROJECT / "project.godot").rea
 if not run(["--import"], 160):
     sys.exit("Project import failed")
 failed = []
-if not LANE:
+if LANE == "network":
     subprocess.run([sys.executable, ROOT / "loopback.py", ENGINE], check=True)
+    sys.exit(0)
 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as report:
     print("### 240 Hz desktop preview\n" + (("One hour of hosted practice with dummy audio." if LANE=="audio" else "Seeded input and state checks, batch "+LANE) if LANE else "Headless with dummy audio, simulated EOS and a two-hour accelerated board test.") + "\n\n| Suite | Result |\n|---|---|", file=report)
     for name, marker in CASES.items():
