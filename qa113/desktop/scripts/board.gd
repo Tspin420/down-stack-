@@ -2,6 +2,8 @@ class_name FallBoard
 extends RefCounted
 
 # Independent fixed-tick board. Rendering and network waits never advance its clocks.
+# One nanosecond in milliseconds, matching the garbage deadline tolerance.
+const DEADLINE_EPSILON_MS = 0.000001
 const W = 10
 const VISIBLE_ROWS = 20
 const BUFFER_ROWS = 20
@@ -408,7 +410,7 @@ func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
   for packet in pending:
    var remaining_ms = float(packet.remaining) - dt_ms
    # Absorb rounding at exact 120 Hz deadlines without granting an extra tick.
-   packet.remaining = 0.0 if remaining_ms < 0.000001 else remaining_ms
+   packet.remaining = 0.0 if remaining_ms < DEADLINE_EPSILON_MS else remaining_ms
  soft_clock -= dt_ms
  var changed_direction = false
  for transition in changes:
@@ -446,7 +448,7 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false):
    rotation_buffer = 1 if edges & CW else -1
    buffer_life = 50.0
   delay -= dt_ms
-  if delay > 0: return
+  if delay > DEADLINE_EPSILON_MS: return
   _spawn()
   if buffer_life > 0:
    rotate(rotation_buffer)
@@ -510,7 +512,7 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false):
     break
  if not fits(pos+Vector2i(0,1)):
   lock_clock += dt_ms
-  if lock_clock >= float(rules.lock_ms): _lock()
+  if lock_clock + DEADLINE_EPSILON_MS >= float(rules.lock_ms): _lock()
  return
 
 func snapshot() -> Dictionary:
