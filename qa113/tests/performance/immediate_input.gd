@@ -67,20 +67,34 @@ func compare_paths():
       return
 
 func check_entry_rotation():
- for key_mask in [Board.CW,Board.CCW]:
-  for held in [true,false]:
-   var b = Board.new(3)
+ for hz in [120,240]:
+  var ms: float = 1000.0/hz
+  for key_mask in [Board.CW,Board.CCW]:
+   for held in [true,false]:
+    for lead in [1,hz/20,hz/20+1,hz/10]:
+     var b = Board.new(3)
+     b.queue[0] = 1
+     b.step(ms,Board.HARD)
+     for i in hz/10-lead: b.step(ms,0)
+     var mask = key_mask if held else 0
+     b.step(ms,mask,[key_mask] if held else [key_mask,0])
+     for i in lead-1: b.step(ms,mask)
+     var expected = (1 if key_mask==Board.CW else 3) if lead<=hz/20 else 0
+     check(b.piece==1 and b.rotation==expected,"rotation window")
+     b.step(ms,mask)
+     check(b.rotation==expected,"duplicate rotation")
+     if held: b.apply_input(0,ms)
+     check(b.apply_input(key_mask,ms),"active rotation deferred")
+     check(b.rotation==posmod(expected+(1 if key_mask==Board.CW else -1),4),"fresh rotation")
+  for reset in [true,false]:
+   var b = Board.new(7)
    b.queue[0] = 1
-   b.step(dt*1000,Board.HARD)
-   while b.delay > dt*1000+0.000001: b.step(dt*1000,0)
-   var mask = key_mask if held else 0
-   b.step(dt*1000,mask,[key_mask] if held else [key_mask,0])
-   check(b.piece==1 and b.rotation==0,"entry press carried over")
-   b.step(dt*1000,mask)
-   check(b.rotation==0,"held rotation carried over")
-   if held: b.apply_input(0,dt*1000)
-   check(b.apply_input(key_mask,dt*1000),"post-spawn input deferred")
-   check(b.rotation==(1 if key_mask==Board.CW else 3),"post-spawn rotation")
+   b.step(ms,Board.HARD)
+   for i in hz/10-2: b.step(ms,0)
+   b.step(ms,0,[Board.CW,0,Board.CCW,0])
+   if reset: b.reset_input()
+   b.step(ms,0)
+   check(b.rotation==(0 if reset else 3),"focus reset or last direction")
 
 func _initialize():
  check_entry_rotation()

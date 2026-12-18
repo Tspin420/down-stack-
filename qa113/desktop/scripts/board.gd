@@ -79,6 +79,8 @@ var das_clock = 0.0
 var repeat_clock = 0.0
 var last_rotate = false
 var kick_index = 0
+const INITIAL_ROTATION_MS = 50.0
+var rotation_buffer := 0
 var label = ""
 var label_life = 0.0
 var flash_rows = []
@@ -381,6 +383,7 @@ func _lock(travel = -1):
  if delay <= 0: _spawn()
 
 func reset_input():
+ rotation_buffer = 0
  _early_direction = false
  previous_input = 0
  direction = 0
@@ -465,12 +468,16 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false, early: bool = fal
  elif direction != 0 and not skip_das:
   das_clock += dt_ms
  if piece == 0:
-  # Charge horizontal movement during entry. Consume rotation presses here
-  # so a tap or a held key cannot turn a piece that has yet to appear.
+  # Use the existing entry clock. Only a fresh press in the final 50 ms
+  # counts, and the last direction wins even if the player releases it.
+  if delay <= INITIAL_ROTATION_MS + DEADLINE_EPSILON_MS and edges & (CW | CCW):
+   rotation_buffer = 1 if edges & CW else -1
   edges &= ~(CW | CCW)
   delay -= dt_ms
   if delay > DEADLINE_EPSILON_MS: return
   _spawn()
+  if alive and rotation_buffer != 0: rotate(rotation_buffer)
+  rotation_buffer = 0
  if not alive: return
  if edges & HOLD and not hold_used:
   var old = held
