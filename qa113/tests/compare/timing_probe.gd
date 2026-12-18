@@ -2,7 +2,7 @@ extends Node
 
 const Board = preload("res://scripts/board.gd")
 const Main = preload("res://scripts/main.gd")
-const TICK = 1000.0 / 120.0
+const TICK = 1000.0 / 240.0
 var checks = 0
 var failed = 0
 
@@ -47,7 +47,7 @@ func drop(board, count = 0):
 func await_piece(board):
  var before = board.pending.duplicate(true)
  var ticks = 0
- while board.piece == 0 and ticks < 150:
+ while board.piece == 0 and ticks < 300:
   board.step(TICK, 0)
   ticks += 1
  check(board.piece != 0 and board.alive, "next piece spawned")
@@ -55,16 +55,16 @@ func await_piece(board):
  return ticks
 
 func test_boundaries():
- for count in [119, 120, 121]:
+ for count in [239, 240, 241]:
   var b = Board.new(42)
   b.receive_garbage(6, 3, 1)
   check(b.snapshot().pending[0].remaining == 1000.0, "immediate warning")
   tick(b, count-1)
   check(rows(b) == 0 and b.pending.size() == 1, "expiry alone never raises")
   drop(b)
-  check(rows(b) == (0 if count < 120 else 6), "non-clear at tick " + str(count))
+  check(rows(b) == (0 if count < 240 else 6), "non-clear at tick " + str(count))
   print("CONTROL tick ", count, " raised ", rows(b))
- for count in [1, 119, 120, 150]:
+ for count in [1, 239, 240, 300]:
   var b = Board.new(3)
   b.receive_garbage(6, 0, 1)
   tick(b, count-1)
@@ -72,7 +72,7 @@ func test_boundaries():
   check(b.sent == 0 and rows(b) == 0 and b.pending.size() == 1 and b.pending[0].amount == 2, "quad cancels four and blocks two")
   check(near(b.pending[0].remaining, maxf(0, 1000-count*TICK)), "partial cancellation keeps elapsed time")
   await_piece(b)
-  tick(b, maxi(0,119-count))
+  tick(b, maxi(0,239-count))
   drop(b)
   check(b.pending.is_empty() and rows(b) == 2, "release only the two remaining rows")
 
@@ -84,36 +84,36 @@ func test_pauses():
   var paused = await_piece(b)
   check(paused > 0 and b.pending[0].remaining == 1000.0, "received while waiting for a piece")
   print("CONTROL clear ", clear, " paused ", paused, " ticks, remaining ", b.pending[0].remaining)
-  tick(b, 59)
+  tick(b, 119)
   drop(b)
   check(near(b.pending[0].remaining, 500), "first half-second spent")
   tick(b, 4)
   b.receive_garbage(3, 5, 2)
   await_piece(b)
   check(near(b.pending[0].remaining, 500) and b.pending[1].remaining == 1000, "separate timers across entry")
-  tick(b, 59)
+  tick(b, 119)
   drop(b)
   check(rows(b) == 5 and b.pending.size() == 1 and near(b.pending[0].remaining, 500), "only the older attack is ready")
   await_piece(b)
-  tick(b, 59)
+  tick(b, 119)
   # Use the live board here to ensure the original five remain in place.
   b.step(TICK, 0, [Board.HARD, 0])
   check(rows(b) == 8 and b.pending.is_empty(), "second attack rises after its own active second")
  var b = Board.new(8)
  b.receive_garbage(6, 7, 1)
- tick(b, 59)
+ tick(b, 119)
  drop(b, 4)
  check(near(b.pending[0].remaining, 500.0), "quad midway preserves half the warning")
  tick(b, 6)
  b.receive_garbage(1, 0, 2)
  await_piece(b)
  check(near(b.pending[0].remaining, 500.0) and b.pending[1].remaining == 1000, "mid-clear delivery pauses independently")
- tick(b, 59)
+ tick(b, 119)
  drop(b)
  check(rows(b) == 2 and b.pending.size() == 1 and near(b.pending[0].remaining, 500.0), "mid-clear delivery never inherits the old deadline")
  b = Board.new(8)
  b.receive_garbage(4, 1, 1)
- tick(b, 119)
+ tick(b, 239)
  for i in 2:
   drop(b, 1)
   check(rows(b) == 0 and b.pending[0].amount == 4 and b.pending[0].remaining == 0, "a zero-attack single blocks ready rows")
@@ -124,7 +124,7 @@ func test_pauses():
  b.receive_garbage(2, 5, 1)
  b.step(TICK, 0, [Board.HOLD, 0, Board.LEFT, 0, Board.CW, 0])
  check(near(b.pending[0].remaining,500-TICK), "hold and input bursts spend one tick")
- tick(b, 58)
+ tick(b, 118)
  drop(b, 4)
  check(b.piece != 0 and b.pending.is_empty() and b.sent == 2 and rows(b) == 0, "counter sends excess at a custom deadline")
  b = Board.new(7, {}, {"garbage_ms":0.0})
@@ -156,14 +156,14 @@ func test_match():
  check(app.models.size() == 2, "local seats")
  for b in app.models.values(): ready_for_drop(b, 4)
  for device in [-1,-2]: app.input_stream.devices[device].changes.assign([Board.HARD,0])
- app._physics_process(1.0/120.0)
+ app._physics_process(1.0/240.0)
  for id in app.models:
   var b = app.models[id]
   check(b.sent == 4 and b.pending.size() == 1 and b.pending[0].amount == 4 and b.pending[0].remaining == 1000, "simultaneous quads receive full warnings " + id)
   check(app.views[id].data.pending == b.pending, "same tick meter update " + id)
   check(b.piece == 0, "in clear delay " + id)
   await_piece(b)
-  tick(b, 119)
+  tick(b, 239)
   drop(b)
   check(rows(b) == 4 and b.pending.is_empty(), "first eligible lock " + id)
  app.room.running = false

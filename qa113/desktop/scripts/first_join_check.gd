@@ -27,6 +27,7 @@ func run(main,host: bool,args: PackedStringArray):
  app.network_transport.select(1 if lan else 0)
  app.network_transport.item_selected.emit(app.network_transport.selected)
  app.port_field.value = port
+ if lan and as_host: app.room.net.set_bind_ip("127.0.0.1")
  if lan: app.address_field.text = "127.0.0.1"
  deadline = Time.get_ticks_msec()+120000
  if as_host:

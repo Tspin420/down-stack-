@@ -1010,10 +1010,6 @@ func _garbage(id: String,amount: int,hole: int,packet_id: int):
   if views.has(id): views[id].data = models[id].render_snapshot()
   sound.play("warning")
 
-func _mask(device: int) -> int:
- _sync_input_guard()
- return input_stream.peek(device)
-
 func _input(event: InputEvent):
  if mode != "game": return
  if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion): return

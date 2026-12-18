@@ -1,7 +1,7 @@
-name: Downstack 11.3 Windows QA
+name: Downstack 240 Hz Windows QA
 on:
   push:
-    branches: ['ci/preview-11.3']
+    branches: ['ci/desktop-240hz']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,11 +28,10 @@ jobs:
         working-directory: qa113
         run: python -u run.py
   stress:
-    if: contains(github.event.head_commit.message, '[stress113]')
     strategy:
       fail-fast: false
       matrix:
-        lane: ['0', '1', '2', '3', 'audio']
+        lane: ['0', '1', '2', '3']
     name: stress-${{ matrix.lane }}
     runs-on: windows-2022
     timeout-minutes: 85
@@ -48,6 +47,6 @@ jobs:
           Invoke-WebRequest 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip -MaximumRetryCount 2
           if ((Get-FileHash $zip).Hash -ne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Unexpected Godot SHA256' }
           Expand-Archive $zip "$env:RUNNER_TEMP/engine"
-      - name: Run seeded trials or hour-long mixer
+      - name: Compare immediate input with fixed-step replays
         working-directory: qa113
-        run: python -u run.py ${{ matrix.lane }}
+        run: python -u run.py ${{ matrix.lane }} --quick

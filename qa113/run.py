@@ -1,4 +1,4 @@
-"""Exercise the Preview 11.3 Windows source on a disposable Windows runner."""
+"""Exercise the 240 Hz desktop preview on a disposable Windows runner."""
 import os
 from pathlib import Path
 import re
@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "desktop"
-ENGINE = Path(os.environ["RUNNER_TEMP"]) / "engine/Godot_v4.7.2-stable_win64_console.exe"
+ENGINE = Path(os.environ["RUNNER_TEMP"]) / "engine/Godot_v4.7.2-stable_win64_console.exe" if os.name=="nt" else "godot"
 CASES = {
     "cadence": "CADENCE PASS",
     "immediate_input": "IMMEDIATE INPUT PASS",
@@ -23,7 +23,7 @@ CASES = {
     "counter": "PASS simultaneous quads",
     "desktop_check": "DESKTOP CHECKS",
     "audio_music": "MUSIC LIFECYCLE",
-    "desktop_soak": "BOARD SOAK 864000 steps, 18000 placements, 36000 lines",
+    "desktop_soak": "BOARD SOAK 1728000 steps, 18000 placements, 36000 lines",
     "solo_practice_audio": "SOLO MIX END failures=0",
 }
 ERROR = re.compile(r"ERROR:|\bFAIL(?:ED)?\b|[1-9]\d* failures\b|failures[= ][1-9]")
@@ -36,7 +36,7 @@ elif LANE:
 def run(args, timeout, marker=None):
     with tempfile.TemporaryDirectory() as home:
         env = os.environ.copy()
-        for key in ("APPDATA", "LOCALAPPDATA"):
+        for key in ("APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
             p = Path(home) / key
             p.mkdir()
             env[key] = str(p)
@@ -65,6 +65,7 @@ def test(name, marker):
         args += ["--", "--seconds=3600" if LANE else "--seconds=90"]
     if name == "fuzz":
         args += ["--", LANE]
+        if "--quick" in sys.argv: args.append("--quick")
     if LANE:
         return run(args, 4600, marker)
     return run(args, 210 if name in ("desktop_soak", "solo_practice_audio") else 65, marker)
@@ -74,8 +75,10 @@ if 'config/version="0.9.2.1-preview11.3"' not in (PROJECT / "project.godot").rea
 if not run(["--import"], 160):
     sys.exit("Project import failed")
 failed = []
+if not LANE:
+    subprocess.run([sys.executable, ROOT / "loopback.py", ENGINE], check=True)
 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as report:
-    print("### Preview 11.3 Windows source\n" + (("One hour of hosted practice with dummy audio." if LANE=="audio" else "Seeded input and state checks, batch "+LANE) if LANE else "Headless with dummy audio, simulated EOS and a two-hour accelerated board test.") + "\n\n| Suite | Result |\n|---|---|", file=report)
+    print("### 240 Hz desktop preview\n" + (("One hour of hosted practice with dummy audio." if LANE=="audio" else "Seeded input and state checks, batch "+LANE) if LANE else "Headless with dummy audio, simulated EOS and a two-hour accelerated board test.") + "\n\n| Suite | Result |\n|---|---|", file=report)
     for name, marker in CASES.items():
         print("::group::" + name)
         try:

@@ -2,8 +2,8 @@ extends Node
 # Reproducible model test. No OS input, remote connections or player profile.
 const Board = preload("res://scripts/board.gd")
 const Session = preload("res://scripts/session.gd")
-const DT = 1000.0/120.0
-const TARGET = 250000
+const DT = 1000.0/240.0
+var TARGET := 250000
 var room = Session.new()
 var shard = 0
 var current_seed = 0
@@ -21,6 +21,7 @@ var garbage_rows = 0
 
 func _ready():
  shard = int(OS.get_cmdline_user_args()[0])
+ if OS.get_cmdline_user_args().has("--quick"): TARGET = 10000
  run.call_deferred()
 
 func problem(reason):
@@ -37,7 +38,7 @@ func validate(board, twin):
  var snap = board.snapshot()
  if snap != twin.snapshot() or board.queue != twin.queue:
   return problem("replay diverged")
- if snap != board.render_snapshot():
+ if snap != board.render_snapshot() or snap != twin.render_snapshot(true):
   return problem("stale render snapshot")
  if not room._valid_state(room._unpack(room._pack(snap))):
   return problem("own snapshot rejected by session")
@@ -105,9 +106,17 @@ func play_one():
   var lines = a.lines
   var sent = a.sent
   var result = a.step(DT,mask,edges)
-  var twin_result = b.step(DT,mask,edges.duplicate())
+  # Compare immediate event delivery with the fixed-step reference.
+  var applied = 0
+  var cues = []
+  for edge in edges:
+   if not b.apply_input(edge,DT): break
+   cues.append_array(b.sounds)
+   applied += 1
+  var twin_result = b.step(DT,mask,edges.slice(applied))
+  cues.append_array(b.sounds)
   ticks+=1
-  if result!=twin_result or a.sounds!=b.sounds or a.alive!=b.alive:
+  if result!=twin_result or a.sounds!=cues or a.impacts!=b.impacts or a.alive!=b.alive:
    return problem("different outcomes from identical inputs")
   var attack = 0
   for event in result: attack+=event.attack

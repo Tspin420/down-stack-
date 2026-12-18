@@ -1,7 +1,7 @@
 extends Node
 
 const Board = preload("res://scripts/board.gd")
-const TICK = 1000.0 / 120.0
+const TICK = 1000.0 / 240.0
 var checks = 0
 var failures = 0
 
@@ -58,7 +58,7 @@ func run():
  b.step(TICK,Board.HARD)
  check_view(b,"lock")
  check(b.piece == 0 and b.ghost_y() == 0,"no landing between pieces")
- for i in 15: b.step(TICK,0)
+ for i in 30: b.step(TICK,0)
  check_view(b,"entry")
  b.pending[0].remaining = 0
  b._raise_garbage()
@@ -75,7 +75,7 @@ func run():
  b.step(TICK,Board.HARD)
  var cleared = check_view(b,"clear")
  check(b.lines == 4 and well.grid[Board.H-1].count(8) == 9 and cleared.grid[Board.H-1].count(8) == 0,"clear invalidates grid without changing earlier view")
- for i in 30: b.step(TICK,0)
+ for i in 60: b.step(TICK,0)
  check_view(b,"spawn after clear")
  check(cleared.flash.size() == 4 and b.render_snapshot().flash.is_empty(),"flash expires independently")
 

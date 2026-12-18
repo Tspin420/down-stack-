@@ -117,10 +117,6 @@ func reconcile(device: int):
  for entry in state.entries: _update_entry(entry,_poll(entry,device),state.enabled)
  _record(state)
 
-func peek(device: int) -> int:
- reconcile(device)
- return devices[device].held if devices.has(device) and devices[device].enabled else 0
-
 func take(device: int) -> Dictionary:
  reconcile(device)
  if not devices.has(device): return {"held":0,"changes":[]}

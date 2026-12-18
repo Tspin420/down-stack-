@@ -4,6 +4,10 @@ extends RefCounted
 # Independent fixed-tick board. Rendering and network waits never advance its clocks.
 # One nanosecond in milliseconds, matching the garbage deadline tolerance.
 const DEADLINE_EPSILON_MS = 0.000001
+const INITIAL_ROTATION_MS = 50.0
+# Existing saved DAS and ARR values use 1/120-second increments. Keep
+# that handling scale independent of the 240 Hz simulation.
+const HANDLING_UNIT_MS = 1000.0/120.0
 const W = 10
 const VISIBLE_ROWS = 20
 const BUFFER_ROWS = 20
@@ -79,7 +83,6 @@ var das_clock = 0.0
 var repeat_clock = 0.0
 var last_rotate = false
 var kick_index = 0
-const INITIAL_ROTATION_MS = 50.0
 var rotation_buffer := 0
 var label = ""
 var label_life = 0.0
@@ -92,9 +95,9 @@ var rules = {"clear_ms":120.0, "entry_ms":100.0, "garbage_ms":DEFAULT_GARBAGE_WA
 
 func _init(seed_value: int = 1, tuning: Dictionary = {}, match_rules: Dictionary = {}):
  handling.merge(tuning, true)
- handling.das = snappedf(float(handling.das),1000.0/120.0)
- var repeat = maxf(1000.0/120.0,float(handling.arr))
- var nearest = snappedf(repeat,1000.0/120.0)
+ handling.das = snappedf(float(handling.das),HANDLING_UNIT_MS)
+ var repeat = maxf(HANDLING_UNIT_MS,float(handling.arr))
+ var nearest = snappedf(repeat,HANDLING_UNIT_MS)
  handling.arr = nearest if absf(nearest-repeat) < 0.02 else repeat
  var soft_rate = float(handling.soft_drop) if (handling.soft_drop is float or handling.soft_drop is int) else -1.0
  # Only an explicit zero selects Instant; invalid negatives must not clamp to it.
@@ -351,8 +354,9 @@ func _lock(travel = -1):
   attack = combo_attack(attack,combo)+maxi(0,b2b)
   var perfect = true
   for row in grid:
-   for v in row:
-    if v != 0: perfect = false
+   if row.count(0) != W:
+    perfect = false
+    break
   if perfect: attack = 10
   impacts.back().perfect = perfect
   var cue = "perfect" if perfect else ("tspin" if spin else "clear"+str(cleared))
@@ -428,7 +432,7 @@ func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
  if piece != 0 and dt_ms > 0.0:
   for packet in pending:
    var remaining_ms = float(packet.remaining) - dt_ms
-   # Absorb rounding at exact 120 Hz deadlines without granting an extra tick.
+   # Absorb rounding at exact tick deadlines without granting an extra tick.
    packet.remaining = 0.0 if remaining_ms < DEADLINE_EPSILON_MS else remaining_ms
  if not _early_input: soft_clock -= dt_ms
  var changed_direction = _early_direction

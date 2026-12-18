@@ -37,6 +37,10 @@ func tap(key: Key):
   event.physical_keycode = key
   event.pressed = down
   root.push_input(event,true)
+  # Immediate one-shots are consumed before the next physics update.
+  if down:
+   for cue in app.models.values()[0].sounds:
+    trace[cue]=trace.get(cue,0)+1
 
 func collect():
  var n := capture.get_frames_available()
@@ -79,7 +83,7 @@ func run():
  app.neon_lobby.start_action.pressed.emit()
  app._window_focus_changed(true)
  app.countdown=0.001
- app._physics_process(1.0/120)
+ app._physics_process(1.0/240)
  var board=app.models.values()[0]
  board.piece=7
  board.queue.fill(7)
@@ -89,8 +93,8 @@ func run():
  AudioServer.add_bus_effect(0,capture)
  var original_clips := clip_assignments()
  var start_ms:=Time.get_ticks_msec()
- var drop_interval:=36 if dig else 40
- for tick in range(duration*120):
+ var drop_interval:=72 if dig else 80
+ for tick in range(duration*240):
   await physics_frame
   if tick%drop_interval==0 and board.piece==7:
    if dig:
@@ -114,12 +118,12 @@ func run():
     tap(KEY_X)
     for n in absi(dx): tap(KEY_LEFT if dx<0 else KEY_RIGHT)
    tap(KEY_SPACE)
-  app._physics_process(1.0/120)
+  app._physics_process(1.0/240)
   if board.piece==0: board.queue.fill(7)
   for cue in board.sounds:
    trace[cue]=trace.get(cue,0)+1
-  if tick%6==0: collect()
-  if tick>0 and tick%3600==0: print("practice ",tick/120,"s, pieces=",board.pieces," lines=",board.lines," peak=",peak," clipped_frames=",over)
+  if tick%12==0: collect()
+  if tick>0 and tick%7200==0: print("practice ",tick/240,"s, pieces=",board.pieces," lines=",board.lines," peak=",peak," clipped_frames=",over)
  collect()
  check(clip_assignments()==original_clips,"each cue retained the same PCM, sample rate, voice gain and stream through practice")
  var music_position:float=app.sound.music.get_playback_position()
@@ -141,16 +145,16 @@ func run():
  var lines:int = board.lines
  board.lines = 0
  app.sound.set_levels(app.sound.sfx_volume,0.0)
- for tick in 360:
+ for tick in 720:
   await physics_frame
-  app._physics_process(1.0/120)
-  if tick%6==0: collect()
+  app._physics_process(1.0/240)
+  if tick%12==0: collect()
  board.lines = lines
  collect()
  var quiet_peak:=0.0
- for tick in 96:
+ for tick in 192:
   await physics_frame
-  if tick%6==0:
+  if tick%12==0:
    var available:=capture.get_frames_available()
    if available:
     for s in capture.get_buffer(available):
