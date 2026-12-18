@@ -1018,7 +1018,17 @@ func _input(event: InputEvent):
  if mode != "game": return
  if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion): return
  _sync_input_guard()
- input_stream.feed(event)
+ if not input_stream.feed(event): return
+ if countdown > 0 or not room.running or _local_input_paused(): return
+ var tick_ms := 1000.0 / Engine.physics_ticks_per_second
+ for p in room.roster:
+  if not models.has(p.id): continue
+  var board = models[p.id]
+  if not input_stream.apply_pending(p.device,board,tick_ms): continue
+  for cue in board.sounds: sound.play(cue)
+  # Plain key releases generally leave the visible pose untouched.
+  if not board.sounds.is_empty() or board.pos.y != views[p.id].data.y:
+   views[p.id].data = board.render_snapshot(true)
 
 func _window_focus_changed(focused: bool):
  window_focused = focused

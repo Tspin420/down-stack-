@@ -18,7 +18,7 @@ func configure(source, profiles: Dictionary):
    for binding in profiles[device].bindings[action]:
     if not binding.is_empty():
      entries.append({"binding":binding.duplicate(true),"bit":1<<action,"down":false,"blocked":false})
-  devices[device] = {"entries":entries,"held":0,"changes":[],"enabled":true,"overflow":false}
+  devices[device] = {"entries":entries,"held":0,"changes":[],"applied":0,"enabled":true,"overflow":false}
   reset_device(device)
 
 func _poll(entry: Dictionary, device: int) -> bool:
@@ -32,6 +32,7 @@ func reset_device(device: int):
  var state = devices[device]
  state.held = 0
  state.changes.clear()
+ state.applied = 0
  state.overflow = false
  for entry in state.entries:
   entry.down = _poll(entry,device)
@@ -54,6 +55,7 @@ func _record(state: Dictionary):
   # Discard a pathological backlog rather than replaying stale hard drops.
   overflow_count += 1
   state.changes.clear()
+  state.applied = 0
   state.changes.append(0)
   state.held = 0
   state.overflow = true
@@ -67,7 +69,8 @@ func _update_entry(entry: Dictionary, down: bool, enabled: bool):
  if not down: entry.blocked = false
  elif not enabled: entry.blocked = true
 
-func feed(event: InputEvent):
+func feed(event: InputEvent) -> bool:
+ var changed := false
  for device in devices:
   if device < 0:
    if not event is InputEventKey: continue
@@ -93,7 +96,20 @@ func feed(event: InputEvent):
     _update_entry(entry,event.pressed,state.enabled)
    elif event is InputEventJoypadMotion and b.kind == "axis" and event.axis == b.code:
     _update_entry(entry,event.axis_value*b.direction >= (0.35 if entry.down else 0.55),state.enabled)
+  var prior = state.held
   _record(state)
+  if prior != state.held: changed = true
+ return changed
+
+# Leave the full history in place for overflow protection. Only skip the
+# prefix already handled by the board. Poll repairs are always tick-driven.
+func apply_pending(device: int, board, tick_ms: float) -> bool:
+ var state = devices[device]
+ if not state.enabled or state.overflow or state.applied >= state.changes.size(): return false
+ var mask: int = state.changes[state.applied]
+ if mask & Settings.RESTART or not board.apply_input(mask,tick_ms): return false
+ state.applied += 1
+ return true
 
 func reconcile(device: int):
  if not devices.has(device): return
@@ -109,8 +125,9 @@ func take(device: int) -> Dictionary:
  reconcile(device)
  if not devices.has(device): return {"held":0,"changes":[]}
  var state = devices[device]
- var result = {"held":state.held,"changes":state.changes.duplicate()}
+ var result = {"held":state.held,"changes":state.changes.slice(state.applied) if state.applied < state.changes.size() else []}
  state.changes.clear()
+ state.applied = 0
  if state.overflow:
   var any_down = false
   for entry in state.entries: any_down = any_down or entry.down
@@ -126,3 +143,4 @@ func discard_actions(device: int, bits: int):
   if entry.bit & bits and entry.down: entry.blocked = true
  state.held &= ~bits
  state.changes.clear()
+ state.applied = 0

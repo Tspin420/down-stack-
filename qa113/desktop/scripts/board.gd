@@ -68,6 +68,11 @@ var lock_resets = 0
 var lowest_cell_y = -1
 var gravity_clock = 0.0
 var soft_clock = 0.0
+# Input events can arrive between ticks. Consume their zero-time transitions
+# once, leaving fixed-time work and any pending lock for the shared tick.
+var _early_input := false
+var _early_direction := false
+var _pending_travel := -1
 var previous_input = 0
 var direction = 0
 var das_clock = 0.0
@@ -378,6 +383,7 @@ func _lock(travel = -1):
  if delay <= 0: _spawn()
 
 func reset_input():
+ _early_direction = false
  previous_input = 0
  direction = 0
  das_clock = 0
@@ -393,11 +399,26 @@ func gravity_interval_ms() -> float:
  var stage = clampi(floori(lines/10.0),0,MAX_GRAVITY_LEVEL-1)
  return 1000.0*pow(0.8-stage*0.007,stage)
 
+func apply_input(mask: int, tick_ms: float) -> bool:
+ # During entry, preserve the normal buffer and its expiry ordering. Once a
+ # hard drop lands, later inputs must follow its lock, even in zero-entry sprint.
+ if not alive or completed or piece == 0 or _pending_travel >= 0: return false
+ sounds.clear()
+ if not _early_input:
+  # The normal transition loop sees this tick's soft-drop budget. Reserve
+  # it only once, including when several press/release pairs arrive together.
+  soft_clock -= tick_ms
+  _early_input = true
+ var before = direction
+ _advance(0.0,mask,false,true)
+ _early_direction = _early_direction or before != direction
+ return true
+
 func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
  events.clear()
  sounds.clear()
  impacts.clear()
- if not alive or completed: return []
+ if (not alive or completed) and not _early_input: return []
  # Tick clocks once, before any action can finish the sprint or lock a piece.
  # In particular, a garbage deadline on this tick applies to that lock.
  elapsed += dt_ms
@@ -411,8 +432,13 @@ func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
    var remaining_ms = float(packet.remaining) - dt_ms
    # Absorb rounding at exact 120 Hz deadlines without granting an extra tick.
    packet.remaining = 0.0 if remaining_ms < DEADLINE_EPSILON_MS else remaining_ms
- soft_clock -= dt_ms
- var changed_direction = false
+ if not _early_input: soft_clock -= dt_ms
+ var changed_direction = _early_direction
+ _early_input = false
+ _early_direction = false
+ if _pending_travel >= 0:
+  _lock(_pending_travel)
+  _pending_travel = -1
  for transition in changes:
   var before = direction
   _advance(0.0,int(transition))
@@ -424,7 +450,7 @@ func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
  if not mask & SOFT: soft_clock = maxf(0.0,soft_clock)
  return events.duplicate(true)
 
-func _advance(dt_ms: float, mask: int, skip_das: bool = false):
+func _advance(dt_ms: float, mask: int, skip_das: bool = false, early: bool = false):
  if not alive or completed: return
  var edges = mask & ~previous_input
  # Keep the cadence through short releases. Controller chatter must not grant
@@ -478,7 +504,10 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false):
   score += (target_y-pos.y)*2
   var travel = target_y-pos.y
   _descend(travel)
-  _lock(travel)
+  # Show the landing immediately. Finalize the lock after garbage deadlines
+  # advance and before any later transitions, exactly as in step().
+  if early: _pending_travel = travel
+  else: _lock(travel)
   return
  var gravity = gravity_interval_ms()
  var instant_soft = bool(mask & SOFT) and float(handling.soft_drop) == 0.0
@@ -510,7 +539,7 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false):
    else:
     gravity_clock = 0.0
     break
- if not fits(pos+Vector2i(0,1)):
+ if not early and not fits(pos+Vector2i(0,1)):
   lock_clock += dt_ms
   if lock_clock + DEADLINE_EPSILON_MS >= float(rules.lock_ms): _lock()
  return
