@@ -1119,7 +1119,7 @@ func _physics_process(dt: float):
   # decrement the other seat's timer or cancel its simultaneous attack.
   for attack in outgoing: room.attack(attack[0],attack[1])
   send_clock += dt
-  # At 120 Hz six physics steps equal 50 ms, up to float rounding.
+  # At 240 Hz twelve physics steps equal 50 ms, up to float rounding.
   if send_clock + 1e-9 >= 0.05:
    send_clock = 0
    for id in models: room.post_state(id,views[id].data)
