@@ -79,8 +79,6 @@ var das_clock = 0.0
 var repeat_clock = 0.0
 var last_rotate = false
 var kick_index = 0
-var rotation_buffer = 0
-var buffer_life = 0.0
 var label = ""
 var label_life = 0.0
 var flash_rows = []
@@ -388,8 +386,6 @@ func reset_input():
  direction = 0
  das_clock = 0
  repeat_clock = 0
- rotation_buffer = 0
- buffer_life = 0
 
 func gravity_interval_ms() -> float:
  # March 2009 guideline, sections 6, 7 and 12.2: ten lines per level,
@@ -400,7 +396,7 @@ func gravity_interval_ms() -> float:
  return 1000.0*pow(0.8-stage*0.007,stage)
 
 func apply_input(mask: int, tick_ms: float) -> bool:
- # During entry, preserve the normal buffer and its expiry ordering. Once a
+ # During entry, let the tick consume inputs in their original order. Once a
  # hard drop lands, later inputs must follow its lock, even in zero-entry sprint.
  if not alive or completed or piece == 0 or _pending_travel >= 0: return false
  sounds.clear()
@@ -424,7 +420,6 @@ func step(dt_ms: float, mask: int, changes: Array = []) -> Array:
  elapsed += dt_ms
  flash_life = maxf(0,flash_life-dt_ms)
  label_life = maxf(0,label_life-dt_ms)
- buffer_life -= dt_ms
  # Spend only ticks that start with a playable piece. Clear and entry
  # delays still run between pieces, but each warning keeps its balance.
  if piece != 0 and dt_ms > 0.0:
@@ -470,17 +465,12 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false, early: bool = fal
  elif direction != 0 and not skip_das:
   das_clock += dt_ms
  if piece == 0:
-  if edges & CW or edges & CCW:
-   rotation_buffer = 1 if edges & CW else -1
-   buffer_life = 50.0
+  # Charge horizontal movement during entry. Consume rotation presses here
+  # so a tap or a held key cannot turn a piece that has yet to appear.
+  edges &= ~(CW | CCW)
   delay -= dt_ms
   if delay > DEADLINE_EPSILON_MS: return
   _spawn()
-  if buffer_life > 0:
-   rotate(rotation_buffer)
-   edges &= ~(CW | CCW) # This edge was consumed by the entry rotation.
-  rotation_buffer = 0
-  buffer_life = 0
  if not alive: return
  if edges & HOLD and not hold_used:
   var old = held

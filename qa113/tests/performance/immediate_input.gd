@@ -66,7 +66,24 @@ func compare_paths():
       check(false,"mismatch hz=%d soft=%d sprint=%s tick=%d"%[hz,rate,sprint,t])
       return
 
+func check_entry_rotation():
+ for key_mask in [Board.CW,Board.CCW]:
+  for held in [true,false]:
+   var b = Board.new(3)
+   b.queue[0] = 1
+   b.step(dt*1000,Board.HARD)
+   while b.delay > dt*1000+0.000001: b.step(dt*1000,0)
+   var mask = key_mask if held else 0
+   b.step(dt*1000,mask,[key_mask] if held else [key_mask,0])
+   check(b.piece==1 and b.rotation==0,"entry press carried over")
+   b.step(dt*1000,mask)
+   check(b.rotation==0,"held rotation carried over")
+   if held: b.apply_input(0,dt*1000)
+   check(b.apply_input(key_mask,dt*1000),"post-spawn input deferred")
+   check(b.rotation==(1 if key_mask==Board.CW else 3),"post-spawn rotation")
+
 func _initialize():
+ check_entry_rotation()
  compare_paths()
  app.mode = "game"
  app.sound = AudioSpy.new()
