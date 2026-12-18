@@ -35,6 +35,7 @@ const DEFAULT_SOFT_DROP_FACTOR = 20.0
 
 var grid = []
 # Render snapshots share only this read-only copy of the settled cells.
+var _grid_dirty := true
 var _render_grid: Array = []
 var _render_pose := Vector4i()
 var _render_ghost := 0
@@ -113,9 +114,29 @@ func _fill_queue():
    bag[j] = tmp
   queue.append_array(bag)
 
+# Build once for all seats. Keep the public cells() result independently editable.
+static var _shapes := _build_shapes()
+
+static func _build_shapes() -> Array:
+ var table := []
+ for kind in SHAPES.size():
+  for rot in 4:
+   var offsets := _rotate_cells(kind,rot)
+   offsets.make_read_only()
+   table.append(offsets)
+ table.make_read_only()
+ return table
+
+func _offsets(rot: int = -1) -> Array:
+ return _shapes[piece*4+(rotation if rot == -1 else rot)]
+
 func cells(kind: int = -1, rot: int = -1) -> Array:
  if kind == -1: kind = piece
  if rot == -1: rot = rotation
+ if kind < 0 or kind > 7 or rot < 0 or rot > 3: return _rotate_cells(kind,rot)
+ return _shapes[kind*4+rot].duplicate()
+
+static func _rotate_cells(kind: int, rot: int) -> Array:
  var result = []
  if kind < 1 or kind > 7: return result
  for cell in SHAPES[kind]:
@@ -127,7 +148,7 @@ func cells(kind: int = -1, rot: int = -1) -> Array:
  return result
 
 func fits(at: Vector2i, rot: int = -1) -> bool:
- return _fits_cells(at,cells(piece,rot))
+ return _fits_cells(at,_offsets(rot))
 
 func _fits_cells(at: Vector2i, offsets: Array) -> bool:
  for c in offsets:
@@ -155,7 +176,7 @@ func _spawn(kind: int = 0):
 
 func _bottom_y() -> int:
  var bottom = pos.y
- for cell in cells(): bottom = maxi(bottom,pos.y+cell.y)
+ for cell in _offsets(): bottom = maxi(bottom,pos.y+cell.y)
  return bottom
 
 func _remember_depth():
@@ -210,7 +231,7 @@ func rotate(turn: int) -> bool:
 func ghost_y() -> int:
  # Between pieces there is no landing to search for. Reuse the same
  # rotated cells for each candidate row of an active piece.
- var offsets = cells()
+ var offsets = _offsets()
  if offsets.is_empty(): return 0
  var p = pos
  while _fits_cells(p+Vector2i.DOWN,offsets): p.y += 1
@@ -234,6 +255,7 @@ func _cancel(attack: int) -> int:
 
 func _raise_garbage():
  if pending.is_empty() or pending[0].remaining > 0: return
+ _grid_dirty = true
  var first = pending[0]
  var hole = int(first.hole)
  var holes = RandomNumberGenerator.new()
@@ -276,11 +298,12 @@ func _spin_type() -> int:
  return 2 if (corners[rotation] and corners[(rotation+1)%4]) or kick_index == 4 else 1
 
 func _lock(travel = -1):
+ _grid_dirty = true
  sounds.append("lock" if travel >= 0 else "soft")
  var spin = _spin_type()
  var all_hidden = true
  var touched_rows: Array[int] = []
- for c in cells():
+ for c in _offsets():
   var p = pos+c
   if p.y >= VISIBLE_TOP: all_hidden = false
   if p.y < 0: alive = false
@@ -493,11 +516,12 @@ func _advance(dt_ms: float, mask: int, skip_das: bool = false):
 func snapshot() -> Dictionary:
  return _snapshot(grid.duplicate(true),ghost_y() if piece else 0)
 
-func render_snapshot() -> Dictionary:
- # The board is also edited directly by the showcase and replay fixtures.
- # Compare cell values, so those edits invalidate both caches as well.
+# Live play writes the grid only in _lock and _raise_garbage. Showcase and
+# replay callers may edit rows directly, so retain value checking by default.
+func render_snapshot(live_step: bool = false) -> Dictionary:
  var pose := Vector4i(piece,rotation,pos.x,pos.y)
- var changed: bool = grid != _render_grid
+ var changed: bool = _grid_dirty if live_step else grid != _render_grid
+ _grid_dirty = false
  if changed:
   _render_grid = grid.duplicate(true)
   for row in _render_grid: row.make_read_only()

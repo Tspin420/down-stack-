@@ -1107,7 +1107,7 @@ func _physics_process(dt: float):
    var events = models[p.id].step(dt*1000,frame.held,frame.changes)
    for cue in models[p.id].sounds: sound.play(cue)
    for impact in models[p.id].impacts: views[p.id].impact(impact)
-   views[p.id].data = models[p.id].render_snapshot()
+   views[p.id].data = models[p.id].render_snapshot(true)
    for e in events: outgoing.append([p.id,e.attack])
    if session_kind == "sprint":
     var board = models[p.id]

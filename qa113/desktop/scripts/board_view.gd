@@ -17,6 +17,10 @@ static var _preview_bounds = _make_preview_bounds()
 # Retain the well, stats and previews between changes. The playfield and
 # effects stay on this Control so their draw order and animation clock are unchanged.
 var _surround: Node2D
+# Only the time value changes continuously. Its geometry comes from _stats.
+var _clock: Node2D
+var _clock_at := Vector2.ZERO
+var _clock_width := 0.0
 # The meter and locked cells rarely change. Keep their draw commands below
 # the moving piece and effects, including during the short pre-clear flash.
 var _stack: Node2D
@@ -32,12 +36,13 @@ func _new_pose(value: Dictionary) -> bool:
 
 func _redraw_surround():
  if _surround: _surround.queue_redraw()
+ if _clock: _clock.queue_redraw()
  _invalidate_stack()
 
 func _surround_changed(value: Dictionary) -> bool:
  if value.get("goal",0) != data.get("goal",0): return true
  var sprint = value.get("goal",0) == 40
- if sprint and (value.get("elapsed") != data.get("elapsed") or value.get("pieces") != data.get("pieces")): return true
+ if sprint and value.get("pieces") != data.get("pieces"): return true
  if not sprint and value.get("sent") != data.get("sent"): return true
  return (value.get("lines") != data.get("lines") or value.get("label") != data.get("label")
   or value.get("held") != data.get("held") or value.get("next") != data.get("next"))
@@ -56,12 +61,20 @@ var data: Dictionary = { }:
    _clear_seconds = 0.11
    set_process(true)
   var level = _pending_level(value)
-  var stack_changed = (not is_same(value.get("grid"), data.get("grid"))
+  # Deserialization allocates fresh rows even when only the active piece moved.
+  var grid_changed := not is_same(value.get("grid"), data.get("grid"))
+  if grid_changed and not own:
+   grid_changed = value.get("grid") != data.get("grid")
+  var stack_changed = (grid_changed
    or value.get("clear_frame") != data.get("clear_frame") or was_clearing != (_clear_seconds > 0.0))
   if stack_changed or level != _garbage_level or value.get("goal") != data.get("goal"):
    _invalidate_stack()
   _garbage_level = level
-  if _surround and _surround_changed(value): _surround.queue_redraw()
+  if _surround and _surround_changed(value):
+   _surround.queue_redraw()
+   _clock.queue_redraw()
+  elif _clock and value.get("goal",0)==40 and value.get("elapsed") != data.get("elapsed"):
+   _clock.queue_redraw()
   if stack_changed or _new_pose(value): queue_redraw()
   data = value
 var player: Dictionary = { }:
@@ -116,6 +129,10 @@ func _ready():
  _surround.show_behind_parent = true
  _surround.draw.connect(_draw_surround)
  add_child(_surround)
+ _clock = Node2D.new()
+ _clock.show_behind_parent = true
+ _clock.draw.connect(_draw_clock)
+ add_child(_clock)
  _stack = Node2D.new()
  _stack.show_behind_parent = true
  _stack.draw.connect(_draw_stack)
@@ -337,7 +354,7 @@ func _stats():
  var name_pts:=_hud_fit(HudInk.interface_face,name_text,nwidth,_cell*0.38)
  _surround.draw_string(HudInk.interface_face,name_at,name_text,HORIZONTAL_ALIGNMENT_LEFT,nwidth,name_pts,Color("e7eeee"))
  var rows=[["LINES",str(data.get("lines",0))+(" / 40" if sprint else "")],["PIECES" if sprint else "SENT",str(data.get("pieces" if sprint else "sent",0))]]
- if sprint:rows.append(["TIME",Handling.time_text(data.get("elapsed",0.0))])
+ if sprint:rows.append(["TIME",""])
  var row_height:float=(stats_rect.size.y-header_height)/rows.size()
  for i in rows.size():
   var y:float=start_y+header_height+i*row_height
@@ -346,13 +363,23 @@ func _stats():
   var value:String=rows[i][1]
   var label_size:=maxi(7,roundi(_cell*0.285))
   _surround.draw_string(HudInk.interface_face,Vector2(panel_x+inset,y+row_height*0.38),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,label_size,HUD_QUIET)
-  var typeface:Font=HudInk.mono if caption=="TIME" else HudInk.interface_face
-  var pts:=_hud_fit(typeface,value,width-2*inset,_cell*(0.47 if caption=="TIME" else 0.58))
-  _surround.draw_string(typeface,Vector2(panel_x+inset,y+row_height*0.81),value,HORIZONTAL_ALIGNMENT_LEFT,-1,pts,Color("9affe3") if caption=="TIME" else Color("f2f7f8"))
+  var at := Vector2(panel_x+inset,y+row_height*0.81)
+  if caption=="TIME":
+   _clock_at = at
+   _clock_width = width-2*inset
+   continue
+  var pts:=_hud_fit(HudInk.interface_face,value,width-2*inset,_cell*0.58)
+  _surround.draw_string(HudInk.interface_face,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,pts,Color("f2f7f8"))
  if data.get("label","")!="":
   var message:String=data.label
   var pts:=_hud_fit(HudInk.interface_face,message,width,_cell*0.39)
   _surround.draw_string(HudInk.interface_face,Vector2(panel_x,stats_rect.end.y+_cell*0.71),message,HORIZONTAL_ALIGNMENT_CENTER,width,pts,Color("ffdc7c"))
+
+func _draw_clock():
+ if player.is_empty() or data.get("goal",0)!=40: return
+ var value := Handling.time_text(data.get("elapsed",0.0))
+ var pts := _hud_fit(HudInk.mono,value,_clock_width,_cell*0.47)
+ _clock.draw_string(HudInk.mono,_clock_at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,pts,Color("9affe3"))
 
 func _draw_garbage():
  if data.get("goal", 0) == 40: return
