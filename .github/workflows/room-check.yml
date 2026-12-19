@@ -1,0 +1,35 @@
+name: Downstack room startup diagnostics
+on:
+  push:
+    branches: ['ci/room-timeout-check']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-113-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  startup:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [original, forward, guest-first, host-first]
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: qa113
+      - name: Install verified Godot 4.7.2 editor
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'engine.zip'
+          Invoke-WebRequest 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip -MaximumRetryCount 2
+          if ((Get-FileHash $zip).Hash -ne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Unexpected Godot SHA256' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/engine"
+      - name: Compare host and guest startup
+        working-directory: qa113
+        env:
+          ROOM_SCENARIO: ${{ matrix.scenario }}
+        run: python -u run.py network

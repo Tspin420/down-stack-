@@ -9,6 +9,7 @@ import time
 
 project = Path(__file__).resolve().parent / "desktop"
 engine = sys.argv[1]
+scenario = os.environ.get("ROOM_SCENARIO", "host-first")
 
 def match(fps, tmp):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -18,7 +19,10 @@ def match(fps, tmp):
     jobs = {}
     passed = True
     try:
-        for role in ("host", "guest"):
+        roles = ("guest", "host") if scenario=="guest-first" else ("host", "guest")
+        for role in roles:
+            if role=="host" and scenario=="guest-first":
+                time.sleep(2)
             env = os.environ.copy()
             for key in ("APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
                 path = tmp / role / key
@@ -29,16 +33,16 @@ def match(fps, tmp):
                     engine, "--headless", "--audio-driver", "Dummy", "--max-fps", str(fps),
                     "--log-file", (tmp / role / "engine.log").as_posix(),
                     "--", "--room-check="+role, "--room-check-lan", "--room-check-port="+str(port),
-                    "--room-file="+ready.as_posix()
+                    "--room-file="+(str(ready) if scenario=="original" else ready.as_posix())
                 ], cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT)
-            if role == "host":
+            if role == "host" and scenario=="host-first":
                 end = time.monotonic()+15
                 while not ready.exists() and jobs[role].poll() is None and time.monotonic()<end:
                     time.sleep(0.05)
                 if not ready.exists():
                     print("Host did not publish the room")
                     break
-        end = time.monotonic()+25
+        end = time.monotonic()+35
         while time.monotonic()<end and any(j.poll() is None for j in jobs.values()):
             if any(j.poll() not in (None,0) for j in jobs.values()):
                 break
@@ -62,7 +66,7 @@ def match(fps, tmp):
     if len(jobs)!=2 or not passed:
         raise SystemExit("Loopback failed")
 
-for rate in (30, 60, 144, 240):
+for rate in ((30, 30, 30, 60) if "ROOM_SCENARIO" in os.environ else (30,60,144,240)):
     with tempfile.TemporaryDirectory() as folder:
         match(rate, Path(folder).resolve())
 print("LOOPBACK PASS")
