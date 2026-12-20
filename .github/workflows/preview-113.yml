@@ -1,7 +1,7 @@
-name: Downstack 240 Hz Windows QA
+name: Downstack 240 Hz Windows extended verification
 on:
   push:
-    branches: ['ci/desktop-240hz']
+    branches: ['ci/verify-240hz-dec19']
   workflow_dispatch:
 permissions:
   contents: read

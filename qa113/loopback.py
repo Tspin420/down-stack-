@@ -10,7 +10,7 @@ import time
 project = Path(__file__).resolve().parent / "desktop"
 engine = sys.argv[1]
 
-def match(fps, tmp):
+def match(rates, tmp):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -19,6 +19,7 @@ def match(fps, tmp):
     passed = True
     try:
         for role in ("host", "guest"):
+            fps = rates[0 if role == "host" else 1]
             env = os.environ.copy()
             for key in ("APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
                 path = tmp / role / key
@@ -62,7 +63,7 @@ def match(fps, tmp):
     if len(jobs)!=2 or not passed:
         raise SystemExit("Loopback failed")
 
-for rate in (30, 60, 144, 240):
+for rate in ((30,30),(60,60),(144,144),(240,240),(30,240),(240,30),(60,144),(144,60)):
     with tempfile.TemporaryDirectory() as folder:
         match(rate, Path(folder).resolve())
 print("LOOPBACK PASS")

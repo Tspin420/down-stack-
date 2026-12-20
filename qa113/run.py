@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "desktop"
 ENGINE = Path(os.environ["RUNNER_TEMP"]) / "engine/Godot_v4.7.2-stable_win64_console.exe" if os.name=="nt" else "godot"
 CASES = {
+    "rate_parity": "RATE PARITY PASS",
     "cadence": "CADENCE PASS",
     "immediate_input": "IMMEDIATE INPUT PASS",
     "deadlines": "DEADLINES PASS",

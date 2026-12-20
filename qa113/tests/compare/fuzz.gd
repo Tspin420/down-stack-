@@ -21,7 +21,7 @@ var garbage_rows = 0
 
 func _ready():
  shard = int(OS.get_cmdline_user_args()[0])
- if OS.get_cmdline_user_args().has("--quick"): TARGET = 10000
+ if OS.get_cmdline_user_args().has("--quick"): TARGET = 75000
  run.call_deferred()
 
 func problem(reason):
@@ -141,7 +141,7 @@ func play_one():
  return problem("round did not terminate")
 
 func run():
- var bag_board = Board.new(113000+shard)
+ var bag_board = Board.new(240000+shard)
  for n in 10000:
   var group = [bag_board.piece]
   for i in 6:
@@ -156,7 +156,7 @@ func run():
   bags+=1
   bag_board._spawn()
  while locks<TARGET:
-  current_seed=113000000+shard*1000000+games
+  current_seed=240000000+shard*1000000+games
   if not play_one():
    room.free()
    get_tree().quit(1)
