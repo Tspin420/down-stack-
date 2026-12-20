@@ -7,6 +7,7 @@ var TARGET := 250000
 var room = Session.new()
 var shard = 0
 var current_seed = 0
+var batch = 0
 var frame = 0
 var history = []
 var ticks = 0
@@ -21,6 +22,8 @@ var garbage_rows = 0
 
 func _ready():
  shard = int(OS.get_cmdline_user_args()[0])
+ batch = int(OS.get_environment("GITHUB_RUN_NUMBER"))
+ print("Stress batch=",batch," shard=",shard)
  if OS.get_cmdline_user_args().has("--quick"): TARGET = 75000
  run.call_deferred()
 
@@ -141,7 +144,7 @@ func play_one():
  return problem("round did not terminate")
 
 func run():
- var bag_board = Board.new(240000+shard)
+ var bag_board = Board.new(240000+batch*4+shard)
  for n in 10000:
   var group = [bag_board.piece]
   for i in 6:
@@ -156,7 +159,7 @@ func run():
   bags+=1
   bag_board._spawn()
  while locks<TARGET:
-  current_seed=240000000+shard*1000000+games
+  current_seed=240000000+batch*4000000+shard*1000000+games
   if not play_one():
    room.free()
    get_tree().quit(1)
@@ -170,5 +173,5 @@ func run():
   printerr("FAIL missing coverage")
   get_tree().quit(1)
   return
- print("FUZZ PASS ",JSON.stringify({"shard":shard,"trials":games,"locks":locks,"lines":cleared,"ticks":ticks,"bags":bags,"packets":packets,"raised":garbage_rows,"transitions":action_count,"snapshots":checks}))
+ print("FUZZ PASS ",JSON.stringify({"batch":batch,"shard":shard,"trials":games,"locks":locks,"lines":cleared,"ticks":ticks,"bags":bags,"packets":packets,"raised":garbage_rows,"transitions":action_count,"snapshots":checks}))
  get_tree().quit(0)

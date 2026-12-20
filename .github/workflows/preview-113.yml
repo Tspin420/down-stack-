@@ -1,8 +1,10 @@
-name: Downstack 240 Hz Windows extended verification
+name: Downstack 240 Hz Windows QA
 on:
   push:
     branches: [main]
-    paths: ['qa113/**', '.github/workflows/preview-113.yml', 'project.godot', 'scripts/board.gd', 'scripts/session.gd', 'tests/simulation_test.gd']
+    paths: ['qa113/**', '.github/workflows/preview-113.yml', 'project.godot', 'scripts/**', 'tests/**', 'assets/**']
+  pull_request:
+    paths: ['qa113/**', '.github/workflows/preview-113.yml', 'project.godot', 'scripts/**', 'tests/**', 'assets/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,9 +12,14 @@ concurrency:
   group: preview-113-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  regression:
+  verify:
+    name: ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [regression, reference, mutation, stress-0, stress-1, stress-2, stress-3, network]
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -30,34 +37,28 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Unexpected Godot SHA256' }
           Expand-Archive $zip "$env:RUNNER_TEMP/engine"
       - name: Check root simulation timing
+        if: matrix.lane == 'regression'
         shell: pwsh
         run: |
           $editor = Join-Path $env:RUNNER_TEMP 'engine/Godot_v4.7.2-stable_win64_console.exe'
           & $editor --headless --script res://tests/simulation_test.gd
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Run isolated desktop suites
+        if: matrix.lane == 'regression'
         working-directory: qa113
         run: python -u run.py
-  stress:
-    strategy:
-      fail-fast: false
-      matrix:
-        lane: ['0', '1', '2', '3', 'network']
-    name: stress-${{ matrix.lane }}
-    runs-on: windows-2022
-    timeout-minutes: 85
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-          sparse-checkout: qa113
-      - name: Install verified Godot 4.7.2 editor
+      - name: Compare to fixed timing targets or verify fault detection
+        if: matrix.lane == 'reference' || matrix.lane == 'mutation'
+        working-directory: qa113
+        run: python -u audit/check.py ${{ matrix.lane }}
+      - name: Run seeded stress tests
+        if: startsWith(matrix.lane, 'stress-')
+        working-directory: qa113
         shell: pwsh
         run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'engine.zip'
-          Invoke-WebRequest 'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip' -OutFile $zip -MaximumRetryCount 2
-          if ((Get-FileHash $zip).Hash -ne '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953') { throw 'Unexpected Godot SHA256' }
-          Expand-Archive $zip "$env:RUNNER_TEMP/engine"
-      - name: Run network or input checks
+          $shard = '${{ matrix.lane }}'.Split('-')[1]
+          python -u run.py $shard --quick
+      - name: Check room admission, remote boards and guest departure
+        if: matrix.lane == 'network'
         working-directory: qa113
-        run: python -u run.py ${{ matrix.lane }} --quick
+        run: python -u run.py network
