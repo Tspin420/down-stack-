@@ -11,6 +11,7 @@ signal room_created(code: String)
 
 const Board = preload("res://scripts/board.gd")
 const EOSPeer = preload("res://scripts/eos_peer.gd")
+const PUBLISH_INTERVAL = 0.05
 const PROTOCOL = 8
 var online = false
 var hosting = false
@@ -317,13 +318,20 @@ func _finish(winner_id: String):
  running = false
  round_finished.emit(winner_id)
 
+func _advance_publication(dt: float) -> bool:
+ # Carry fractional frame time forward. After a hitch, send the latest state
+ # once instead of replaying several identical snapshots to catch up.
+ publish_clock += dt
+ var slots = floori((publish_clock+1e-9)/PUBLISH_INTERVAL)
+ if slots < 1: return false
+ publish_clock = maxf(0.0,publish_clock-slots*PUBLISH_INTERVAL)
+ return true
+
 func _process(dt: float):
  if transport_kind == "eos" and not online and net.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING:
   net.poll()
  if not hosting or not running: return
- publish_clock += dt
- if publish_clock >= 0.05:
-  publish_clock = 0
+ if _advance_publication(dt):
   if online:
     # A rejected ENet client can remain in its graceful-disconnect state for
     # a few frames. Only admitted peers may receive gameplay snapshots.

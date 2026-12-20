@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = os.environ.get("GODOT_BIN", "godot")
-SUITES = ("core", "gravity", "garbage", "update", "input", "settings",
+SUITES = ("simulation", "core", "gravity", "garbage", "update", "input", "settings",
           "controller_drop", "input_audit", "buffer", "desktop", "visual", "menu", "eos_menu", "eos_transport", "eos_native")
 
 

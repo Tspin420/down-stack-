@@ -1,4 +1,10 @@
-# Downstack 0.9.2.1
+# Downstack
+
+Desktop development uses **240 Hz** with up to **16 simulation steps per rendered frame**. At 60 FPS the game normally runs four steps per frame. The limit allows about 67 ms of simulation time after a hitch. Longer stalls can slow gameplay. Rendering stays uncapped.
+
+The [Neon desktop project](qa113/desktop) is the tested development baseline. The root project retains the older release interface and native packaging setup. Both use the same simulation frequency. See [Windows QA](qa113/README.md) for checks. Existing downloads are unchanged.
+
+## Published version 0.9.2.1
 
 **Online hosting hotfix:** this release includes code-based online rooms and fixes
 the host handshake that could leave guests at **Connecting to host**.
@@ -54,7 +60,7 @@ Clean-source rebuild with the same gameplay, settings and protocol 8. The source
 
 ## New in 0.9
 
-- **VSync off, no render FPS cap, fixed 120 Hz gameplay.** Rendering speed does not change movement, gravity or lock timing. Remote boards receive snapshots at 20 Hz. Driver or operating-system settings may still impose synchronization or a cap; tearing can be visible with VSync disabled.
+- **VSync off, no render FPS cap, fixed 240 Hz gameplay.** Rendering speed does not change movement, gravity or lock timing. Remote boards receive snapshots at 20 Hz. Driver or operating-system settings may still impose synchronization or a cap; tearing can be visible with VSync disabled.
 - Neon menus, dedicated host/join setup, player cards, keyboard/controller navigation, and an automatic spectator banner. The existing T icon appears while loading.
 - Matching 0–10 handling sliders, zero/default presets, per-input Reset handling and a separate Instant soft-drop option.
 - Level-based gravity for levels 1–15, fixed starting gravity in Sprint, and 20× gravity for default soft drop. See SOFT_DROP_REFERENCE.md for the documented source and versus continuation policy.
@@ -88,7 +94,7 @@ DAS is the wait before a held direction starts repeating. ARR is the interval be
 | 9 | 100.00 | 20.00 |
 | 10 — fastest | 83.33 | 16.67 |
 
-Zero is a default preset, separate from the custom 1–10 range; custom level 5 has the same timing. Existing saved levels retain their physical speeds. Level 10 gives twice the repeat rate and half the initial repeat wait of the default. The baseline retains the previous prototype’s handling values; no frame-perfect match to another game is claimed. The simulation runs at 120 Hz. DAS falls on fixed ticks; intermediate ARR values retain their fractional remainder so adjacent slider levels have distinct average repeat rates.
+Zero is a default preset, separate from the custom 1–10 range; custom level 5 has the same timing. Existing saved levels retain their physical speeds. Level 10 gives twice the repeat rate and half the initial repeat wait of the default. The baseline retains the previous prototype’s handling values; no frame-perfect match to another game is claimed. The simulation runs at 240 Hz. DAS falls on fixed ticks; intermediate ARR values retain their fractional remainder so adjacent slider levels have distinct average repeat rates.
 
 Handling applies per input profile. Select the keyboard or controller before changing values. Lobby sliders save immediately and update that device’s existing local player slot; use Join as player to add a slot or Update player to change its name. **Reset handling** puts all three sliders at 0, restoring default DAS/ARR and soft drop for the selected input without changing its bindings, name or other profiles. In the lobby it saves immediately; on Settings it updates the draft until Apply & back. The last player name is also saved. The app attempts to import the old Counterfall preferences when no Downstack preferences file exists. Saving new controls or sound settings does not overwrite them with legacy settings.
 
@@ -161,6 +167,7 @@ The source folder contains the editable Godot project. Open project.godot with G
 
 ```text
 godot --headless --path . --export-release "Windows Desktop" ../build/Downstack.exe
+godot --headless --path . --script tests/simulation_test.gd
 godot --headless --path . --script tests/core_test.gd
 godot --headless --path . --script tests/gravity_test.gd
 godot --headless --path . --script tests/garbage_test.gd
