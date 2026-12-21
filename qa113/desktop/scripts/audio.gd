@@ -55,6 +55,8 @@ func set_levels(sfx: float, background: float):
 
 func play(effect: String):
  if closing or not voices.has(effect) or sfx_volume <= 0: return
+ # The hard drop sample already contains the landing. Natural locks use soft.
+ if effect == "lock": return
  var now = Time.get_ticks_msec()
  if effect == "move" and now - int(last_play.get(effect, -1000)) < 42: return
  last_play[effect] = now
