@@ -1,0 +1,50 @@
+name: Board rendering checks
+
+on:
+  pull_request:
+    paths:
+      - scripts/board_view.gd
+      - tests/grid_render_test.gd
+      - .github/workflows/visual-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grid:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Install verified Godot editor
+        run: python tools/install_ci_godot.py
+      - name: Stage the native runtime for existing visual checks
+        run: python tools/stage_eos.py --platform linux
+      - name: Import resources and check presentation behavior
+        run: |
+          "$GODOT_BIN" --headless --editor --import --quit
+          "$GODOT_BIN" --headless --script res://tests/visual_test.gd
+      - name: Check rendered grid at single and multiplayer sizes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p build/grid-render
+          args=()
+          if [ -n "$BASE_SHA" ]; then
+            git show "$BASE_SHA:scripts/board_view.gd" > build/grid-before.gd
+            args+=(--baseline=res://build/grid-before.gd)
+          fi
+          xvfb-run -a "$GODOT_BIN" --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/grid_render_test.gd -- "${args[@]}"
+      - name: Upload grid captures and pixel reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: board-grid-captures
+          path: build/grid-render
+          if-no-files-found: error
+          retention-days: 14
